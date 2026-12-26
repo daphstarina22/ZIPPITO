@@ -415,7 +415,7 @@ def run_experiment_analysis(write_db: bool = True) -> None:
 
 ## 5. Counterfactual Link to Unit Economics (No Waiver vs Actual)
 
-{md_table(cf[['city', 'actual_ord_per_sn', 'actual_total_cm', 'actual_cm_per_order', 'cf_ord_per_sn', 'be_ord_per_sn_at_25_fee', 'cf_total_cm', 'cf_cm_per_order', 'pct_of_actual_loss_caused_by_waiver']])}
+{md_table(cf[['city', 'actual_ord_per_sn', 'actual_total_cm', 'actual_cm_per_order', 'cf_ord_per_sn', 'be_ord_per_sn_at_25_fee', 'cf_total_cm', 'cf_cm_per_order', 'pct_of_actual_loss_caused_by_waiver']].assign(pct_of_actual_loss_caused_by_waiver=lambda d: d['pct_of_actual_loss_caused_by_waiver'].apply(lambda v: 'turns profitable' if float(v) > 100.0 else f'{float(v):.2f}')))}
 """
         (REPORTS_DIR / "experiment_report.md").write_text(md, encoding="utf-8")
         print(f"Wrote {REPORTS_DIR / 'experiment_report.md'}")

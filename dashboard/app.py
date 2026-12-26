@@ -296,6 +296,10 @@ def show_table(df: pd.DataFrame, tint_band: bool = False) -> None:
             disp[c] = disp[c].apply(
                 lambda v, b=big: "—" if pd.isna(v) else (f"₹{float(v):,.0f}" if b else f"₹{float(v):,.2f}")
             )
+        elif c == "pct_of_actual_loss_caused_by_waiver" and pd.api.types.is_numeric_dtype(disp[c]):
+            disp[c] = disp[c].apply(
+                lambda v: "—" if pd.isna(v) else ("turns profitable" if float(v) > 100.0 else f"{float(v):.2f}%")
+            )
         elif c in PCT_COLS and pd.api.types.is_numeric_dtype(disp[c]):
             disp[c] = disp[c].apply(lambda v: "—" if pd.isna(v) else f"{float(v):.2f}%")
         elif c == "p_value" and pd.api.types.is_numeric_dtype(disp[c]):

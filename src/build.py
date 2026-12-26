@@ -214,6 +214,10 @@ def write_unit_economics_report(con: duckdb.DuckDBPyConnection) -> None:
     n_exp = con.execute("SELECT * FROM ue_night_by_experiment_group").df()
     be = con.execute("SELECT * FROM ue_night_breakeven").df()
     cf = con.execute("SELECT * FROM ue_night_counterfactual_no_waiver").df()
+    cf_disp = cf.copy()
+    cf_disp["pct_of_actual_loss_caused_by_waiver"] = cf_disp["pct_of_actual_loss_caused_by_waiver"].apply(
+        lambda v: "turns profitable" if float(v) > 100.0 else f"{float(v):.2f}"
+    )
 
     md = f"""# M2 — Unit Economics (Zippto Night Owl, Post-Launch)
 
@@ -261,7 +265,7 @@ def write_unit_economics_report(con: duckdb.DuckDBPyConnection) -> None:
 
 ## 8. Causal Counterfactual: "No Waiver" (All Assigned Users Behave Like Control, ₹25 Fee)
 
-{md_table(cf)}
+{md_table(cf_disp)}
 
 > Scales each city's `control` night orders up to all assigned users in that city (`all_assigned_users / control_assigned_users`), applies `control`'s actual ₹25 fee and variable CM/order, and keeps fixed night store cost unchanged (`₹2,300/store-night`, `₹2,060,800` total). This ignores any daytime spillover/cannibalization — see `reports/experiment_report.md` (Phase 3) for the total Day + Night causal effect.
 """

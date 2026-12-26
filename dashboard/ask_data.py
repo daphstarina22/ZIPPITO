@@ -148,10 +148,14 @@ def _resolve_no_waiver_cf(bundle: dict[str, pd.DataFrame]) -> tuple[str, pd.Data
         f"Mumbai sits on the break-even line ({m_r['cf_ord_per_sn']:.2f} vs {m_r['be_ord_per_sn_at_25_fee']:.2f} needed, "
         f"₹{m_r['cf_cm_per_order']:.2f}/order)."
     )
-    return ans, cf[[
+    tbl = cf[[
         "city", "actual_ord_per_sn", "actual_total_cm", "cf_ord_per_sn",
         "be_ord_per_sn_at_25_fee", "cf_total_cm", "cf_cm_per_order", "pct_of_actual_loss_caused_by_waiver",
-    ]]
+    ]].copy()
+    tbl["pct_of_actual_loss_caused_by_waiver"] = tbl["pct_of_actual_loss_caused_by_waiver"].apply(
+        lambda v: "turns profitable" if float(v) > 100.0 else round(float(v), 2)
+    )
+    return ans, tbl
 
 
 def _resolve_exp_total_cm(bundle: dict[str, pd.DataFrame]) -> tuple[str, pd.DataFrame | None]:

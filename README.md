@@ -95,8 +95,9 @@ pip install duckdb scipy statsmodels pytest
 # 2. Rebuild DuckDB, all SQL layers, experiment stats, M1–M4 reports, and dashboard Parquet
 python src/build.py
 
-# 3. Run Bonus 1 & 2 (read-only on M1–M7)
+# 3. Run Bonus 1, 2 & 3 (read-only on M1–M7)
 python src/bonus_analysis.py
+python src/early_close_analysis.py
 
 # 4. Run full automated test suite (core + bonus + Guided Question Tool + What-If)
 python -m pytest -v
