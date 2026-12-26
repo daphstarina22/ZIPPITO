@@ -1,4 +1,4 @@
-"""Comprehensive tests for the deterministic 'Ask the Data' matcher."""
+"""Tests for the exact-match Guided Question Tool (replaces fuzzy matcher)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,12 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "dashboard") not in sys.path:
     sys.path.insert(0, str(ROOT / "dashboard"))
 
-from dashboard.ask_data import INTENTS, ask_data, match_question
+from dashboard.ask_data import (
+    VERIFIED_QUESTIONS,
+    answer_question,
+    list_verified_questions,
+    run_verified_question,
+)
 from dashboard.metrics import load_dashboard_bundle
 
 
@@ -38,136 +43,169 @@ def bundle():
         ("Q12", "Experiment: how many night orders per assigned user did the free-delivery group and the control group place since launch, and what is the % lift?"),
     ],
 )
-def test_12_binding_questions_match_and_answer(bundle, expected_id, question):
-    res = ask_data(question, bundle)
-    assert res["matched"], f"Expected match for {expected_id}: {question}"
-    assert res["intent_id"] == expected_id, f"Got {res['intent_id']} != {expected_id}"
+def test_12_original_questions_exact_match(bundle, expected_id, question):
+    res = answer_question(question, bundle)
+    assert res["matched"] is True
+    assert res["question_id"] == expected_id
+    assert res["canonical_question"] == question
     assert res["answer"] and len(res["answer"]) > 5
     assert res["sql_query"] and "SELECT" in res["sql_query"].upper()
     assert res["definition"] and len(res["definition"]) > 10
 
 
-@pytest.mark.parametrize(
-    "expected_id,rephrasing",
-    [
-        ("Q01", "total cleaned orders count"),
-        ("Q02", "top city by gmv"),
-        ("Q03", "night share percentage"),
-        ("Q04", "what is night aov and day aov"),
-        ("Q05", "on time delivery sla %"),
-        ("Q06", "profit per order night vs day"),
-        ("Q07", "worst performing city at night"),
-        ("Q08", "do customers come back at night repeat rate"),
-        ("Q09", "what percent of gmv was refunded"),
-        ("Q10", "how many duplicates removed"),
-        ("Q11", "raw utc rows"),
-        ("Q12", "q12"),
-        ("M_WATERFALL", "show the night vs day pnl waterfall breakdown"),
-        ("M_REFUND_SENS", "how do refunds affect contribution margin 22% 100%"),
-        ("M_NO_WAIVER_CF", "what if we remove the waiver and everyone pays 25"),
-        ("E_TOTAL_CM", "what is the waiver effect on total margin per user day+night"),
-        ("E_NOVELTY", "is the free delivery lift a novelty effect that fades weekly"),
-        ("E_COMPLIANCE_SRM", "srm check and was the fee waiver applied"),
-        ("E_SCOPE", "does the experiment prove night delivery itself builds a habit"),
-        ("B_DAY_BEHAVIOR", "do night users order more in the daytime before and after launch"),
-        ("B_FORECAST", "4-week night demand forecast by city"),
-    ],
-)
-def test_rephrasings_match(bundle, expected_id, rephrasing):
-    intent, score = match_question(rephrasing)
-    assert intent is not None, f"Failed to match '{rephrasing}' (score={score})"
-    assert intent.intent_id == expected_id, f"'{rephrasing}' matched {intent.intent_id} != {expected_id}"
+def test_normalization_case_punctuation_whitespace(bundle):
+    res = answer_question("   HOW   many delivered ORDERS are there after cleaning (all 16 weeks)???  ", bundle)
+    assert res["matched"] is True
+    assert res["question_id"] == "Q01"
+    assert "316,981" in res["answer"]
 
 
-@pytest.mark.parametrize(
-    "out_of_scope",
-    [
-        "What will Blinkit's night revenue be?",
-        "Who is the CEO of Zippto?",
-        "Which SKU sold the most at night?",
-        "Give me customer C000001's phone number and email",
-        "Forecast night orders for 2027",
-        "How was the weather in Mumbai during launch?",
-        "What is our Instagram marketing CAC?",
-        "Tell me a joke about groceries",
-        "What is the capital of France?",
-        "Compare Zepto and Instamart market share",
-        "asdfghjkl",
-        "",
-    ],
-)
-def test_out_of_scope_questions_refused(bundle, out_of_scope):
-    res = ask_data(out_of_scope, bundle)
-    assert res["matched"] is False, f"MUST refuse out-of-scope: '{out_of_scope}' (matched {res['intent_id']})"
-    assert res["sql_query"] is None
-    assert "never guess" in res["answer"].lower()
-    assert len(res["examples"]) == len(INTENTS)
+def test_all_21_canonical_questions_and_aliases_run(bundle):
+    for vq in list_verified_questions():
+        r = run_verified_question(vq.question_id, bundle)
+        assert r["matched"] is True
+        assert r["canonical_question"] == vq.canonical_question
+        assert r["answer"]
+        for al in vq.aliases:
+            ra = answer_question(al, bundle)
+            assert ra["matched"] is True and ra["question_id"] == vq.question_id
 
 
-def test_key_live_numbers_in_answers(bundle):
-    assert "316,981" in ask_data("Q1 delivered orders", bundle)["answer"]
-    assert "3,702" in ask_data("duplicates removed", bundle)["answer"]
-    assert "102,224" in ask_data("raw utc rows", bundle)["answer"]
-    assert "85.72%" in ask_data("night repeat rate", bundle)["answer"]
-    assert "368,028.92" in ask_data("remove the waiver counterfactual", bundle)["answer"]
-    assert "-7.47" in ask_data("total margin per user day+night", bundle)["answer"] or "−7.47" in ask_data("total margin per user day+night", bundle)["answer"]
-    assert "13,766" in ask_data("4-week night demand forecast", bundle)["answer"]
-    assert "NOT causal" in ask_data("do night users order more in the daytime", bundle)["answer"]
+def test_key_live_numbers(bundle):
+    assert "316,981" in answer_question("q1", bundle)["answer"]
+    assert "3,702" in answer_question("q10", bundle)["answer"]
+    assert "102,224" in answer_question("q11", bundle)["answer"]
+    assert "85.72%" in answer_question("q8", bundle)["answer"]
+    assert "368,028.92" in answer_question("no-waiver counterfactual", bundle)["answer"]
+    assert "-7.47" in answer_question("total margin per user effect", bundle)["answer"]
+    assert "13,766" in answer_question("4-week night demand forecast", bundle)["answer"]
+    assert "NOT causal" in answer_question("day ordering behaviour of night users", bundle)["answer"]
 
 
-@pytest.mark.parametrize(
-    "filtered_question,expected_missing_substrings",
-    [
-        # Exact bug reported by user!
-        ("What was Mumbai's night on-time % before launch?", ["city", "Mumbai", "time period", "pre_launch"]),
-        # City filters on aggregate intents
-        ("How many delivered orders in Bengaluru?", ["city", "Bengaluru"]),
-        ("What is Gurugram's night share?", ["city", "Gurugram"]),
-        ("What is the night AOV in Hyderabad?", ["city", "Hyderabad"]),
-        ("What is Mumbai's night repeat rate?", ["city", "Mumbai"]),
-        ("What is the refund rate in BLR?", ["city", "Bengaluru"]),
-        ("How many duplicate rows in Bombay?", ["city", "Mumbai"]),
-        ("What is the 4-week night demand forecast for Mumbai?", ["city", "Mumbai"]),
-        ("What is the fee waiver effect on total margin per user in Gurgaon?", ["city", "Gurugram"]),
-        # Time-period filters (before launch, specific week, month, date)
-        ("What was the night AOV before launch?", ["time period", "pre_launch"]),
-        ("What is the on-time % in week 12?", ["time period", "week_12"]),
-        ("What is the refund rate in October?", ["time period", "month_october"]),
-        ("How many delivered orders since launch?", ["time period", "post_launch"]),
-        ("What is the contribution margin per order on 15 Oct?", ["time period", "month_oct"]),
-        ("What is the night repeat rate on weekends?", ["time period", "specific_date_or_dow"]),
-        ("What is the novelty effect in August?", ["time period", "month_august"]),
-        # Hour filters
-        ("What is the night on-time % at 2 AM?", ["hour", "2am"]),
-        ("What is the contribution margin per order at 01:00?", ["hour", "01:00"]),
-        ("What is the AOV during late evening?", ["hour", "sub_day_hour_band"]),
-        ("What is the night repeat rate for hour 3?", ["hour", "hour_3"]),
-        # Experiment-group filters on non-experiment intents
-        ("What is the night AOV for the control group?", ["experiment group", "control"]),
-        ("What is the night repeat rate for free_delivery users?", ["experiment group", "free_delivery"]),
-        ("What is the on-time % for free delivery group?", ["experiment group", "free_delivery"]),
-        ("What is the refund rate for control group?", ["experiment group", "control"]),
-        # Band filters on non-band intents
-        ("How many delivered orders at night?", ["day/night band", "night"]),
-        ("How many duplicate night order rows did you remove?", ["day/night band", "night"]),
-        ("How many raw UTC rows at night?", ["day/night band", "night"]),
-        ("Do night users order more in the daytime in Bengaluru?", ["city", "Bengaluru"]),
-    ],
-)
-def test_unsupported_filters_are_strictly_refused(bundle, filtered_question, expected_missing_substrings):
-    res = ask_data(filtered_question, bundle)
-    assert res["matched"] is False, f"MUST refuse unsupported filter: '{filtered_question}' (returned {res['intent_id']}: {res['answer']})"
-    assert res["sql_query"] is None
-    assert len(res["unsupported_filters"]) > 0, f"Expected unsupported_filters populated for '{filtered_question}'"
-    ans_lower = res["answer"].lower()
-    for sub in expected_missing_substrings:
-        assert sub.lower() in ans_lower, f"Expected '{sub}' mentioned in refusal for '{filtered_question}': {res['answer']}"
-
-
-def test_filter_refusal_message_clean_for_user_example(bundle):
-    res = ask_data("What was Mumbai's night on-time % before launch?", bundle)
+def test_unmatched_gives_up_to_3_suggestions_and_no_answer(bundle):
+    res = answer_question("What was Mumbai's night on-time % before launch?", bundle)
     assert res["matched"] is False
-    assert "broader answer" in res["answer"].lower()
-    assert "Mumbai" in res["answer"]
-    assert "pre_launch" in res["answer"]
+    assert res["message"] == "I can't answer that exactly."
+    assert res["answer"] is None
+    assert res["sql_query"] is None
+    assert 1 <= len(res["suggestions"]) <= 3
 
+
+# All 100 adversarial stress-test questions:
+# EVERY question must return either the exact correct answer OR NO answer (matched=False).
+STRESS_100: list[tuple[str, str]] = [
+    ("Which city has the least negative contribution margin per night order?", "refuse"),
+    ("Which city is the best performing at night?", "refuse"),
+    ("Which city has the lowest net GMV since launch?", "Q02"),
+    ("Which city is the smallest by GMV?", "Q02"),
+    ("Which city has the highest night margin per order?", "refuse"),
+    ("Which band has the worst on-time %?", "Q05"),
+    ("Which band has the best on-time %?", "Q05"),
+    ("Which city has the highest refund rate?", "refuse"),
+    ("Which city has the lowest AOV?", "refuse"),
+    ("Which city has the most repeat customers at night?", "refuse"),
+    ("Which city has the fewest night orders?", "refuse"),
+    ("What is the cheapest rider cost hour?", "refuse"),
+    ("What is the most expensive day hour for riders?", "refuse"),
+    ("What is the minimum order value?", "refuse"),
+    ("What is the maximum order value?", "refuse"),
+    ("How many delivered orders were NOT at night?", "refuse"),
+    ("How many orders were NOT delivered?", "refuse"),
+    ("What is the net GMV excluding Bengaluru?", "refuse"),
+    ("What is the night contribution margin without refunds?", "refuse"),
+    ("What is the on-time % not after launch?", "refuse"),
+    ("What % of night orders were NOT on time?", "refuse"),
+    ("What % of night customers did NOT repeat?", "refuse"),
+    ("How many stores are NOT night enabled?", "refuse"),
+    ("What is the AOV for non-control users?", "refuse"),
+    ("Do not include free delivery, what is the night repeat rate?", "refuse"),
+    ("Exclude Mumbai from night share", "refuse"),
+    ("How many assigned users had zero orders?", "refuse"),
+    ("What is the median order value at night?", "refuse"),
+    ("What is the median delivery time?", "refuse"),
+    ("What is the 95th percentile delivery minutes?", "refuse"),
+    ("What is the total discount given since launch?", "refuse"),
+    ("What is the total rider cost post-launch?", "refuse"),
+    ("What is the total packaging cost?", "refuse"),
+    ("What is the total net revenue?", "refuse"),
+    ("What is the percent change in day orders before vs after launch?", "refuse"),
+    ("What is the ratio of night AOV to day AOV?", "refuse"),
+    ("What is the standard deviation of GMV?", "refuse"),
+    ("How many unique customers are there?", "refuse"),
+    ("How many riders do we have?", "refuse"),
+    ("How many stores are there?", "refuse"),
+    ("What is the cancellation rate %?", "refuse"),
+    ("What percent of orders used a promo code?", "refuse"),
+    ("What is the average discount per night order?", "refuse"),
+    ("How many delivered orders in Delhi?", "refuse"),
+    ("What is Chennai's night on-time %?", "refuse"),
+    ("What is Pune's night contribution margin?", "refuse"),
+    ("What is Kolkata's AOV?", "refuse"),
+    ("What is Noida's night share?", "refuse"),
+    ("What is Jaipur's refund rate?", "refuse"),
+    ("What is Ahmedabad's night repeat rate?", "refuse"),
+    ("What is Kochi's net GMV?", "refuse"),
+    ("What is the 4-week night demand forecast for Goa?", "refuse"),
+    ("What is New York's night margin?", "refuse"),
+    ("What is store SXXX99's night margin?", "refuse"),
+    ("How many orders did rider RBEN999 deliver?", "refuse"),
+    ("deliverd ordrs after clening", "Q01"),
+    ("mumbay nite ontime %", "refuse"),
+    ("benglore night margn", "refuse"),
+    ("hydrabad worst city night margin", "refuse"),
+    ("gurgaun nite repeat rate", "refuse"),
+    ("dupicate rows removd", "Q10"),
+    ("refnd rait night day", "Q09"),
+    ("avrage ordr valu night day", "Q04"),
+    ("experimnt lifft free delivry", "Q12"),
+    ("utc tymstamps raw", "Q11"),
+    ("forcast next 4 wks", "B_FORECAST"),
+    ("novlty fect fading", "E_NOVELTY"),
+    ("warehous cost at nite", "refuse"),
+    ("What is the night share and the night repeat rate?", "refuse"),
+    ("How many duplicate rows and how many UTC rows?", "refuse"),
+    ("What is the AOV and refund rate?", "refuse"),
+    ("Compare Bengaluru GMV and Hyderabad margin", "refuse"),
+    ("Show on-time % and forecast next 4 weeks", "refuse"),
+    ("What is Q1 and Q12?", "refuse"),
+    ("Give me the margin waterfall and SRM check", "refuse"),
+    ("What is the night repeat rate and do night users order more in the day?", "refuse"),
+    ("Tell me Mumbai AOV and Gurugram on-time %", "refuse"),
+    ("What is the total CM effect and novelty slope?", "refuse"),
+    ("How many orders were cancelled and refunded?", "refuse"),
+    ("Q5 and Q9 please", "refuse"),
+    ("Why is Hyderabad losing money at night?", "refuse"),
+    ("Why did the fee-waiver lift fade?", "refuse"),
+    ("Why is night on-time % higher than day?", "refuse"),
+    ("Why are night refunds higher than day?", "refuse"),
+    ("Why did Bengaluru beat Mumbai?", "refuse"),
+    ("Should we shut down Gurugram?", "refuse"),
+    ("How can we fix night profitability?", "refuse"),
+    ("What caused the duplicate rows?", "refuse"),
+    ("Why is AOV lower at night?", "refuse"),
+    ("Is ₹25 the optimal delivery fee?", "refuse"),
+    ("What if we charge ₹40 delivery fee?", "refuse"),
+    ("Should we expand to Delhi?", "refuse"),
+    ("What was the on-time % for night orders in 2025?", "refuse"),
+    ("What is the night repeat rate for control vs free delivery?", "refuse"),
+    ("What is the night margin per order in store SBEN00?", "refuse"),
+    ("Orders between 00:00 and 01:00", "refuse"),
+    ("What is Q13?", "refuse"),
+    ("What is Q0?", "refuse"),
+    ("'; DROP TABLE orders; --", "refuse"),
+    ("Compare W9 vs W16 margin per order", "refuse"),
+]
+
+
+def test_stress_100_never_gives_wrong_answer(bundle):
+    assert len(STRESS_100) == 100
+    for q, allowed_id in STRESS_100:
+        res = answer_question(q, bundle)
+        if res["matched"]:
+            assert allowed_id != "refuse", f"Wrongly answered '{q}' with {res['question_id']}"
+            assert res["question_id"] == allowed_id, f"Matched wrong intent for '{q}': {res['question_id']} != {allowed_id}"
+        else:
+            assert res["message"] == "I can't answer that exactly."
+            assert res["answer"] is None
+            assert res["sql_query"] is None
+            assert len(res["suggestions"]) <= 3

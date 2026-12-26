@@ -30,7 +30,7 @@ End-to-end, reproducible analytics pipeline evaluating Zippto's `00:00–04:00 I
 | M2 | Unit economics waterfall, hour band × city, break-even, counterfactual | [reports/unit_economics.md](reports/unit_economics.md) |
 | M3 | Answers to all 12 binding questions with exact SQL | [reports/questions_answers.md](reports/questions_answers.md) |
 | M4 | Experiment report (SRM, balance, ITT, robustness, novelty) | [reports/experiment_report.md](reports/experiment_report.md) |
-| M5 | Interactive Streamlit dashboard + **"Ask the Data"** tab (5.65 MB Parquet, zero API key) | [dashboard/app.py](dashboard/app.py) ([live](https://zippito-y8z7lmgha8issnyvcfzcx4.streamlit.app)) |
+| M5 | Interactive Streamlit dashboard + **Guided Question Tool** (not a chat AI; exact match, zero API key) | [dashboard/app.py](dashboard/app.py) ([live](https://zippito-y8z7lmgha8issnyvcfzcx4.streamlit.app)) |
 | M6 | One-page CFO memo (decision first, 3 evidence points, risks) | [reports/cfo_memo.md](reports/cfo_memo.md) |
 | M7 | AI judgment log (real mistakes & cross-checks) | [reports/ai_log.md](reports/ai_log.md) |
 | PDF | Combined report PDF (CFO memo on page 1 + M1–M4, Bonus, M7) | [reports/zippto_report.pdf](reports/zippto_report.pdf) |
@@ -60,12 +60,12 @@ zippto_night_owl/
 │   ├── profile_raw.py / profile_deep.py # Initial raw trap verification
 │   └── verify_phase{1,2,3}_pandas.py    # Independent pure-pandas/scipy cross-checks
 ├── dashboard/
-│   ├── app.py                # Streamlit app entrypoint (incl. "Ask the Data" tab)
-│   ├── ask_data.py           # Deterministic, zero-API-key query matcher (21 tested intents)
-│   ├── metrics.py            # Pure-Python KPI, filter, store-cost, & drill-down engine
+│   ├── app.py                # Streamlit app entrypoint (incl. Guided Question Tool & What-If tabs)
+│   ├── ask_data.py           # Exact-match Guided Question Tool (21 verified questions, zero API key)
+│   ├── metrics.py            # Pure-Python KPI, filter, store-cost, drill-down, & What-If engine
 │   └── data/                 # Compact ZSTD Parquet bundle (no raw CSVs)
 ├── reports/                  # M1–M4, M6, M7, Bonus markdown reports & zippto_report.pdf
-├── tests/                    # 125 pytest checks (core M1–M5, bonus, Ask the Data, What-If)
+├── tests/                    # 72 pytest checks (core M1–M5, bonus, Guided Question Tool + 100 stress Qs, What-If)
 ├── .streamlit/config.toml    # Theme config
 ├── requirements.txt          # Streamlit Community Cloud dependencies
 └── README.md
@@ -98,7 +98,7 @@ python src/build.py
 # 3. Run Bonus 1 & 2 (read-only on M1–M7)
 python src/bonus_analysis.py
 
-# 4. Run full automated test suite (core + bonus + Ask the Data)
+# 4. Run full automated test suite (core + bonus + Guided Question Tool + What-If)
 python -m pytest -v
 
 # 5. Run independent pure-pandas/scipy cross-checks directly from data/raw/

@@ -20,7 +20,7 @@ DASH_DIR = Path(__file__).resolve().parent
 if str(DASH_DIR) not in sys.path:
     sys.path.insert(0, str(DASH_DIR))
 
-from ask_data import ask_data, get_example_questions
+from ask_data import answer_question, list_verified_questions, run_verified_question
 from metrics import (
     ALL_CITIES,
     ALL_EXP_GROUPS,
@@ -182,7 +182,7 @@ tab_overview, tab_drill, tab_exp, tab_whatif, tab_dq, tab_ask = st.tabs([
     "Experiment & Counterfactual (M4)",
     "What Would Have to Be True?",
     "Data Quality & 12 Qs (M1/M3)",
-    "Ask the Data",
+    "Guided Question Tool",
 ])
 
 # === TAB 1: Overview & Trends ===
@@ -461,41 +461,50 @@ with tab_dq:
     st.subheader("M3 — The 12 Business Questions & Exact SQL")
     st.dataframe(data["questions"], width="stretch", hide_index=True)
 
-# === TAB 5: Ask the Data (Deterministic, Zero API Key) ===
+# === TAB 6: Guided Question Tool (Exact Match Only — Zero API Key) ===
 with tab_ask:
-    st.subheader("Ask the Data (Verified Query Set — No API Key, Never Guesses)")
+    st.subheader("Guided Question Tool (Verified Questions Only — No AI Guessing)")
     st.caption(
-        "Matches your question to a fixed catalog of 21 tested queries (12 business questions, unit economics, "
-        "experiment, daytime behaviour, and 4-week forecast). Every response shows the **answer**, **exact SQL**, "
-        "and **definition**. Out-of-scope questions are explicitly refused."
+        "This is a **guided question tool**, not a chat AI. A typed question is answered **only** if it exactly "
+        "matches one of the 21 verified questions (or a hand-checked alias) after normalising case, punctuation, "
+        "and spaces. Otherwise it refuses and offers up to 3 closest verified questions as buttons."
     )
+
+    all_vqs = list_verified_questions()
+    dd_options = ["— Select a verified question —"] + [f"{vq.question_id}: {vq.canonical_question}" for vq in all_vqs]
+    selected_dd = st.selectbox("Browse all 21 verified questions:", options=dd_options, key="guided_q_dropdown")
 
     query_text = st.text_input(
-        "Type a question:",
-        placeholder="e.g., What is the fee waiver's effect on total margin per user?",
+        "Or type an exact verified question (or alias like `q1`, `q12`):",
+        placeholder="e.g., How many delivered orders are there after cleaning (all 16 weeks)?",
         key="ask_data_input",
     )
-    if query_text.strip():
-        res = ask_data(query_text, data)
-        if res["matched"]:
-            st.success(f"**{res['title']}** *(matched `{res['intent_id']}` — {res['category']})*")
-            st.markdown(f"**Answer:** {res['answer']}")
-            st.markdown(f"**Definition / Scope:** {res['definition']}")
-            st.markdown("**Query:**")
-            st.code(res["sql_query"], language="sql")
-            if res["table"] is not None:
-                st.dataframe(res["table"], width="stretch", hide_index=True)
-        else:
-            if res.get("unsupported_filters"):
-                st.warning(f"**Cannot apply requested filter(s).** {res['answer']}")
-            else:
-                st.warning(f"**Out of scope / no confident match.** {res['answer']}")
 
-    with st.expander("Example questions you can ask", expanded=not bool(query_text.strip())):
-        by_cat: dict[str, list[str]] = {}
-        for cat, ex in get_example_questions():
-            by_cat.setdefault(cat, []).append(ex)
-        for cat, qs in by_cat.items():
-            st.markdown(f"**{cat}**")
-            for q in qs:
-                st.markdown(f"- {q}")
+    def _render_verified_result(res: dict) -> None:
+        st.markdown(f"#### Verified Question (`{res['question_id']}` — {res['category']})")
+        st.info(f"**{res['canonical_question']}**")
+        st.markdown(f"**Answer:** {res['answer']}")
+        st.markdown(f"**Definition / Scope:** {res['definition']}")
+        st.markdown("**Query:**")
+        st.code(res["sql_query"], language="sql")
+        if res["table"] is not None:
+            st.dataframe(res["table"], width="stretch", hide_index=True)
+
+    clicked_id = st.session_state.pop("guided_q_clicked", None)
+    if clicked_id is not None:
+        _render_verified_result(run_verified_question(clicked_id, data))
+    elif query_text.strip():
+        res = answer_question(query_text, data)
+        if res["matched"]:
+            _render_verified_result(res)
+        else:
+            st.warning(f"**{res['message']}** Choose a verified question below or from the dropdown above.")
+            if res["suggestions"]:
+                st.markdown("**Closest verified questions (click to run):**")
+                for idx, sug in enumerate(res["suggestions"]):
+                    if st.button(sug["canonical_question"], key=f"sug_btn_{idx}_{sug['question_id']}"):
+                        st.session_state["guided_q_clicked"] = sug["question_id"]
+                        st.rerun()
+    elif selected_dd != dd_options[0]:
+        sel_id = selected_dd.split(":", 1)[0]
+        _render_verified_result(run_verified_question(sel_id, data))

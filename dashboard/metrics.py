@@ -277,6 +277,10 @@ def compute_store_consolidation_scenario(
     """
     if n_stores not in (1, 2, 3, 4):
         raise ValueError(f"n_stores must be in 1..4, got {n_stores}")
+    if not (0.0 <= float(retention_pct) <= 100.0):
+        raise ValueError(f"retention_pct must be between 0 and 100, got {retention_pct}")
+    if float(extra_rider_cost) < 0.0:
+        raise ValueError(f"extra_rider_cost must be >= 0, got {extra_rider_cost}")
     row = counterfactual.loc[counterfactual["city"] == city]
     if len(row) == 0:
         raise ValueError(f"City not found in counterfactual table: {city}")

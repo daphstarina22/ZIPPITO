@@ -62,3 +62,19 @@ def test_fewer_stores_strictly_improves_margin_at_fixed_retention(cf):
     r4 = compute_store_consolidation_scenario(cf, "Gurugram", n_stores=4, retention_pct=80.0, extra_rider_cost=5.0)
     r2 = compute_store_consolidation_scenario(cf, "Gurugram", n_stores=2, retention_pct=80.0, extra_rider_cost=5.0)
     assert r2["night_margin_total"] - r4["night_margin_total"] == pytest.approx(2 * 56 * 2300.0, abs=0.02)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"n_stores": 0, "retention_pct": 100.0, "extra_rider_cost": 0.0},
+        {"n_stores": 5, "retention_pct": 100.0, "extra_rider_cost": 0.0},
+        {"n_stores": 2, "retention_pct": -10.0, "extra_rider_cost": 0.0},
+        {"n_stores": 2, "retention_pct": 150.0, "extra_rider_cost": 0.0},
+        {"n_stores": 2, "retention_pct": 80.0, "extra_rider_cost": -20.0},
+    ],
+)
+def test_invalid_inputs_raise_value_error(cf, kwargs):
+    with pytest.raises(ValueError):
+        compute_store_consolidation_scenario(cf, "Mumbai", **kwargs)
+
