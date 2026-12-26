@@ -83,3 +83,15 @@ def test_new_palette_tokens_present_in_config_and_app():
     # Confirm none of the old indigo/amber palette tokens remain
     for old_hex in ["#4338CA", "#D97706", "#1E1B4B", "#312E81", "#FFFBEB", "#EEF2FF"]:
         assert old_hex not in src, f"Old palette token {old_hex} still present in dashboard/app.py"
+
+
+def test_owl_favicon_and_header_clearance():
+    icon_path = ROOT / "dashboard" / "owl_icon.png"
+    assert icon_path.exists(), "Missing dashboard/owl_icon.png favicon"
+    assert icon_path.stat().st_size > 0
+    src = APP_PATH.read_text(encoding="utf-8")
+    assert "page_icon=" in src, "st.set_page_config must set page_icon"
+    m = re.search(r"padding-top:([0-9.]+)rem", src)
+    assert m is not None and float(m.group(1)) >= 4.0, (
+        f".block-container padding-top must be >=4.0rem to clear Streamlit header toolbar, got {m.group(0) if m else None}"
+    )

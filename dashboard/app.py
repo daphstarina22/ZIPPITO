@@ -58,12 +58,14 @@ ZERO_LINE = "#64748B"
 FONT_FAMILY = "Inter, Segoe UI, Arial, sans-serif"
 
 # Single-line inline SVGs (zero indentation, zero blank lines, zero external images)
-OWL_SVG = '<svg width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M10 11L14 15.5C15.8 14.5 17.8 14 20 14C22.2 14 24.2 14.5 26 15.5L30 11L29 20.5C29 27 25 32 20 32C15 32 11 27 11 20.5L10 11Z" fill="#0F766E" stroke="#99F6E4" stroke-width="1.6" stroke-linejoin="round"/><circle cx="15.5" cy="20" r="4.2" fill="#F8FAFC"/><circle cx="24.5" cy="20" r="4.2" fill="#F8FAFC"/><circle cx="15.5" cy="20" r="1.9" fill="#0F172A"/><circle cx="24.5" cy="20" r="1.9" fill="#0F172A"/><path d="M18.2 23.2L20 26L21.8 23.2H18.2Z" fill="#EA580C"/></svg>'
+OWL_ICON_PATH = DASH_DIR / "owl_icon.png"
+OWL_SVG = '<svg width="46" height="46" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1"/><path d="M12 12L21 17L14 25Z" fill="#115E59"/><path d="M36 12L27 17L34 25Z" fill="#115E59"/><ellipse cx="24" cy="27" rx="12.5" ry="13.5" fill="#0F766E"/><ellipse cx="24" cy="33" rx="7.2" ry="6" fill="#149488"/><circle cx="18.6" cy="23.5" r="5.6" fill="#99F6E4"/><circle cx="29.4" cy="23.5" r="5.6" fill="#99F6E4"/><circle cx="18.6" cy="23.5" r="4.4" fill="#F8FAFC"/><circle cx="29.4" cy="23.5" r="4.4" fill="#F8FAFC"/><circle cx="19" cy="23.5" r="2.2" fill="#0F172A"/><circle cx="29.8" cy="23.5" r="2.2" fill="#0F172A"/><circle cx="19.8" cy="22.6" r="0.8" fill="#FFFFFF"/><circle cx="30.6" cy="22.6" r="0.8" fill="#FFFFFF"/><path d="M21.6 27.6H26.4L24 32.6Z" fill="#EA580C"/></svg>'
 SUN_SVG = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="14" cy="14" r="5.5" fill="#EA580C"/><g stroke="#EA580C" stroke-width="2" stroke-linecap="round"><line x1="14" y1="2.5" x2="14" y2="5.5"/><line x1="14" y1="22.5" x2="14" y2="25.5"/><line x1="2.5" y1="14" x2="5.5" y2="14"/><line x1="22.5" y1="14" x2="25.5" y2="14"/><line x1="5.8" y1="5.8" x2="8" y2="8"/><line x1="20" y1="20" x2="22.2" y2="22.2"/><line x1="22.2" y1="5.8" x2="20" y2="8"/><line x1="8" y1="20" x2="5.8" y2="22.2"/></g></svg>'
 MOON_SVG = '<svg width="22" height="22" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M21.5 17.8A9 9 0 0 1 10.2 6.5a9 9 0 1 0 11.3 11.3Z" fill="#CCFBF1"/></svg>'
 
 st.set_page_config(
     page_title="Zippto Night Owl",
+    page_icon=str(OWL_ICON_PATH) if OWL_ICON_PATH.exists() else "🦉",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -72,7 +74,8 @@ THEME_CSS = (
     "<style>"
     f".stApp{{background-color:#FFFFFF;color:{NAVY};}}"
     "section[data-testid=\"stSidebar\"]{background-color:#F8FAFC;border-right:1px solid #E2E8F0;}"
-    ".block-container{padding-top:1.1rem;padding-bottom:2.5rem;max-width:1280px;}"
+    ".block-container{padding-top:4.5rem;padding-bottom:2.5rem;max-width:1280px;}"
+    "header[data-testid=\"stHeader\"]{background-color:rgba(255,255,255,0.94);}"
     f"h1,h2,h3,h4{{font-family:{FONT_FAMILY};color:{NAVY};letter-spacing:-0.01em;}}"
     f"span[data-baseweb=\"tag\"]{{background-color:{NIGHT_TEAL}!important;color:#FFFFFF!important;border-radius:6px!important;}}"
     "span[data-baseweb=\"tag\"] span{color:#FFFFFF!important;}"
@@ -461,6 +464,7 @@ fig_24.update_layout(
     xaxis_title="Hour of Day (IST)",
     yaxis_title="Delivered Orders (count)",
     barmode="overlay",
+    yaxis_range=[0, max(float(hr_counts["orders"].max()) * 1.18, 1000.0)],
 )
 fig_24.update_xaxes(tickmode="linear", tick0=0, dtick=1, range=[-0.6, 23.6])
 st.plotly_chart(apply_chart_theme(fig_24, height=235), width="stretch")
