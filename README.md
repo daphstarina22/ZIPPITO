@@ -2,7 +2,7 @@
 
 End-to-end, reproducible analytics pipeline evaluating Zippto's `00:00–04:00 IST` night grocery launch across 4 cities (`Bengaluru`, `Mumbai`, `Gurugram`, `Hyderabad`) and its randomised night free-delivery experiment (`42,000` assigned users, 16 weeks: `3 Aug – 22 Nov 2026`, launch `28 Sep 2026` / Week 9).
 
-- **Live Dashboard (Streamlit Community Cloud):** `[Add your deployed Streamlit URL here]`
+- **Live Dashboard (Streamlit Community Cloud):** https://zippito-y8z7lmgha8issnyvcfzcx4.streamlit.app
 - **Full Report PDF (M1–M4, M6, M7, Bonus):** [reports/zippto_report.pdf](reports/zippto_report.pdf)
 - **One-Page CFO Memo (M6):** [reports/cfo_memo.md](reports/cfo_memo.md)
 
@@ -30,7 +30,7 @@ End-to-end, reproducible analytics pipeline evaluating Zippto's `00:00–04:00 I
 | M2 | Unit economics waterfall, hour band × city, break-even, counterfactual | [reports/unit_economics.md](reports/unit_economics.md) |
 | M3 | Answers to all 12 binding questions with exact SQL | [reports/questions_answers.md](reports/questions_answers.md) |
 | M4 | Experiment report (SRM, balance, ITT, robustness, novelty) | [reports/experiment_report.md](reports/experiment_report.md) |
-| M5 | Interactive Streamlit dashboard (compact 5.64 MB Parquet) | [dashboard/app.py](dashboard/app.py) |
+| M5 | Interactive Streamlit dashboard + **"Ask the Data"** tab (5.65 MB Parquet, zero API key) | [dashboard/app.py](dashboard/app.py) ([live](https://zippito-y8z7lmgha8issnyvcfzcx4.streamlit.app)) |
 | M6 | One-page CFO memo (decision first, 3 evidence points, risks) | [reports/cfo_memo.md](reports/cfo_memo.md) |
 | M7 | AI judgment log (real mistakes & cross-checks) | [reports/ai_log.md](reports/ai_log.md) |
 | PDF | Combined report PDF (CFO memo on page 1 + M1–M4, Bonus, M7) | [reports/zippto_report.pdf](reports/zippto_report.pdf) |
@@ -60,11 +60,12 @@ zippto_night_owl/
 │   ├── profile_raw.py / profile_deep.py # Initial raw trap verification
 │   └── verify_phase{1,2,3}_pandas.py    # Independent pure-pandas/scipy cross-checks
 ├── dashboard/
-│   ├── app.py                # Streamlit app entrypoint
+│   ├── app.py                # Streamlit app entrypoint (incl. "Ask the Data" tab)
+│   ├── ask_data.py           # Deterministic, zero-API-key query matcher (21 tested intents)
 │   ├── metrics.py            # Pure-Python KPI, filter, store-cost, & drill-down engine
-│   └── data/                 # 5.64 MB compact Parquet bundle (no raw CSVs)
+│   └── data/                 # Compact ZSTD Parquet bundle (no raw CSVs)
 ├── reports/                  # M1–M4, M6, M7, Bonus markdown reports & zippto_report.pdf
-├── tests/                    # 42 pytest checks (37 core Phases 1–4 + 5 bonus)
+├── tests/                    # 88 pytest checks (core M1–M5, bonus, Ask the Data)
 ├── .streamlit/config.toml    # Theme config
 ├── requirements.txt          # Streamlit Community Cloud dependencies
 └── README.md
@@ -97,7 +98,7 @@ python src/build.py
 # 3. Run Bonus 1 & 2 (read-only on M1–M7)
 python src/bonus_analysis.py
 
-# 4. Run full automated test suite (42 tests: 37 core + 5 bonus)
+# 4. Run full automated test suite (core + bonus + Ask the Data)
 python -m pytest -v
 
 # 5. Run independent pure-pandas/scipy cross-checks directly from data/raw/

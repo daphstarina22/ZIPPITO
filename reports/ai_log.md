@@ -6,6 +6,7 @@ Honest record of analytical judgment, verification steps, and **only real mistak
 - Every phase was rebuilt from raw files via DuckDB SQL (`python src/build.py`).
 - Key metrics in Phases 1–3 were independently recomputed directly from `data/raw/` in pure `pandas`/`scipy` (`verify_phase1_pandas.py`, `verify_phase2_pandas.py`, `verify_phase3_pandas.py`), and Phase 4 dashboard KPIs were verified against DuckDB SQL across 8 filter combinations (`tests/test_phase4_dashboard.py`, **37/37 tests passing**).
 - **Second AI assistant cross-check:** Key answers, counterfactual logic, statistical interpretations, and CFO memo framing were also independently cross-checked with a second AI assistant during user review.
+- **Ask the Data tab (Bonus Chat):** Added deterministic, zero-API-key query matcher (`dashboard/ask_data.py`, 21 tested intents) mirroring compact bonus Parquets into `dashboard/data/`, verified by `tests/test_ask_data.py` (12 verbatim questions, 21 rephrasings, 12 out-of-scope refusals, live number checks) and headless Streamlit `AppTest`.
 
 ---
 
@@ -22,6 +23,7 @@ Honest record of analytical judgment, verification steps, and **only real mistak
 | 7 | Phase 3 | Early prose summarized the novelty fade as *"completely vanishes / zero by week 16"* (overstated). | **User (in review, cross-checked with a second AI assistant)** | Single-week W16 point estimate was `−0.03%`, but weekly estimates carry sampling noise. Tightened wording across `analyze_experiment.py`, `experiment_report.md`, dashboard chart title, and CFO memo to: **lift faded from `+31.9%` (W9–W10) to `+3.7%` (W15–W16, not significant, `p = 0.2287`)**. |
 | 8 | Phase 4 | Dashboard Parquet export drifted by **₹0.08** on the 13,589-row `control` night slice (`955,309.55` vs `955,309.47` SQL). | **AI test suite** (`test_phase4_dashboard.py`) | `export_dashboard_data.py` applied `ROUND(..., 4)` to `night_store_cost_alloc` and `cm_pre_store_*`. Removed the 4-decimal rounding to keep full double precision in ZSTD Parquet; all 37/37 tests passed. |
 | 9 | Phase 4 | Streamlit 1.63 logged deprecation warnings for `use_container_width=True`. | **AI smoke test** (`AppTest`) | Replaced all 17 occurrences in `dashboard/app.py` with `width="stretch"` and bumped `streamlit>=1.50` in `requirements.txt`. |
+| 10 | Bonus (Ask the Data) | `E_TOTAL_CM` displayed `₹-7.46` instead of `₹-7.47`. | **AI test suite** (`tests/test_ask_data.py`) | `exp_treatment_effects.abs_diff` was rounded to 4 decimals (`-7.4650`), so Python's banker's rounding (`:.2f`) gave `-7.46` instead of the exact unrounded `-7.46503 → -7.47`. Fixed display formatting with `Decimal.quantize(ROUND_HALF_UP)` so it matches `cfo_memo.md` and `experiment_report.md` without altering any stored numbers. |
 
 ---
 

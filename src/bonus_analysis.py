@@ -474,6 +474,12 @@ def main() -> None:
     b1_compare.to_parquet(PROCESSED_DIR / "bonus_day_behavior.parquet", index=False)
     fc_df.to_parquet(PROCESSED_DIR / "bonus_night_forecast.parquet", index=False)
     bt_df.to_parquet(PROCESSED_DIR / "bonus_forecast_backtest.parquet", index=False)
+    # Mirror compact bonus Parquets (~6 KB) into dashboard/data/ for Cloud Ask-the-Data tab
+    dash_data = ROOT / "dashboard" / "data"
+    dash_data.mkdir(parents=True, exist_ok=True)
+    b1_compare.to_parquet(dash_data / "bonus_day_behavior.parquet", index=False)
+    fc_df.to_parquet(dash_data / "bonus_night_forecast.parquet", index=False)
+    bt_df.to_parquet(dash_data / "bonus_forecast_backtest.parquet", index=False)
 
     # Holdout 95% PI coverage
     cov_nw = 100.0 * float(holdout_df.loc[holdout_df["series"] == "no_waiver_cf", "in_95pi"].mean())

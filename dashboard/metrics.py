@@ -26,7 +26,7 @@ ALL_NIGHT_HOURS = (0, 1, 2, 3)
 
 
 def load_dashboard_bundle(data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
-    return {
+    bundle = {
         "orders": pd.read_parquet(data_dir / "fact_orders_compact.parquet"),
         "store_night_calendar": pd.read_parquet(data_dir / "store_night_calendar.parquet"),
         "exp_effects": pd.read_parquet(data_dir / "exp_treatment_effects.parquet"),
@@ -39,6 +39,15 @@ def load_dashboard_bundle(data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
         "dq_issues": pd.read_parquet(data_dir / "dq_issues_summary.parquet"),
         "questions": pd.read_parquet(data_dir / "questions_answers.parquet"),
     }
+    for key, fname in [
+        ("bonus_day_behavior", "bonus_day_behavior.parquet"),
+        ("bonus_night_forecast", "bonus_night_forecast.parquet"),
+        ("bonus_forecast_backtest", "bonus_forecast_backtest.parquet"),
+    ]:
+        p = data_dir / fname
+        if p.exists():
+            bundle[key] = pd.read_parquet(p)
+    return bundle
 
 
 def filter_orders(

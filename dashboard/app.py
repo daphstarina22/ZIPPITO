@@ -20,6 +20,7 @@ DASH_DIR = Path(__file__).resolve().parent
 if str(DASH_DIR) not in sys.path:
     sys.path.insert(0, str(DASH_DIR))
 
+from ask_data import ask_data, get_example_questions
 from metrics import (
     ALL_CITIES,
     ALL_EXP_GROUPS,
@@ -174,11 +175,12 @@ st.caption(
 # ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
-tab_overview, tab_drill, tab_exp, tab_dq = st.tabs([
+tab_overview, tab_drill, tab_exp, tab_dq, tab_ask = st.tabs([
     "Overview & Trends",
     "Drill-Down (City → Store → Hour)",
     "Experiment & Counterfactual (M4)",
     "Data Quality & 12 Qs (M1/M3)",
+    "Ask the Data",
 ])
 
 # === TAB 1: Overview & Trends ===
@@ -366,3 +368,39 @@ with tab_dq:
     st.dataframe(data["dq_issues"], width="stretch", hide_index=True)
     st.subheader("M3 — The 12 Business Questions & Exact SQL")
     st.dataframe(data["questions"], width="stretch", hide_index=True)
+
+# === TAB 5: Ask the Data (Deterministic, Zero API Key) ===
+with tab_ask:
+    st.subheader("Ask the Data (Verified Query Set — No API Key, Never Guesses)")
+    st.caption(
+        "Matches your question to a fixed catalog of 21 tested queries (12 business questions, unit economics, "
+        "experiment, daytime behaviour, and 4-week forecast). Every response shows the **answer**, **exact SQL**, "
+        "and **definition**. Out-of-scope questions are explicitly refused."
+    )
+
+    query_text = st.text_input(
+        "Type a question:",
+        placeholder="e.g., What is the fee waiver's effect on total margin per user?",
+        key="ask_data_input",
+    )
+    if query_text.strip():
+        res = ask_data(query_text, data)
+        if res["matched"]:
+            st.success(f"**{res['title']}** *(matched `{res['intent_id']}` — {res['category']})*")
+            st.markdown(f"**Answer:** {res['answer']}")
+            st.markdown(f"**Definition / Scope:** {res['definition']}")
+            st.markdown("**Query:**")
+            st.code(res["sql_query"], language="sql")
+            if res["table"] is not None:
+                st.dataframe(res["table"], width="stretch", hide_index=True)
+        else:
+            st.warning(f"**Out of scope / no confident match.** {res['answer']}")
+
+    with st.expander("Example questions you can ask", expanded=not bool(query_text.strip())):
+        by_cat: dict[str, list[str]] = {}
+        for cat, ex in get_example_questions():
+            by_cat.setdefault(cat, []).append(ex)
+        for cat, qs in by_cat.items():
+            st.markdown(f"**{cat}**")
+            for q in qs:
+                st.markdown(f"- {q}")

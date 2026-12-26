@@ -54,6 +54,8 @@ def format_inline(text: str) -> str:
     s = re.sub(r"\*\*\*([^*]+)\*\*\*", r"<strong><em>\1</em></strong>", s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", s)
     s = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<em>\1</em>", s)
+    # Clickable https links
+    s = re.sub(r"(https://[^\s<|),]+)", r'<a href="\1" style="color:#1f4e78;text-decoration:underline;">\1</a>', s)
     # Restore code tokens
     for i, tok in enumerate(code_tokens):
         s = s.replace(f"\x00CODE{i}\x00", tok)

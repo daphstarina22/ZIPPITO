@@ -1,6 +1,6 @@
 # CFO Memo — Zippto Night Owl
 
-**To:** CFO & Growth Lead | **From:** Data Analytics | **Period:** 28 Sep – 22 Nov 2026
+**To:** CFO & Growth Lead | **From:** Data Analytics | **Period:** 28 Sep – 22 Nov 2026 | **Dashboard:** https://zippito-y8z7lmgha8issnyvcfzcx4.streamlit.app
 
 ## Decision
 
