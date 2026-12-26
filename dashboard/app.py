@@ -36,57 +36,31 @@ from metrics import (
 )
 
 # ---------------------------------------------------------------------------
-# Night Owl Design Tokens — Amber (Day) vs Indigo (Night)
+# Night Owl Design Tokens — Coral (Day) vs Deep Teal (Night) & Navy Headings
 # ---------------------------------------------------------------------------
-DAY_AMBER = "#D97706"       # Primary Day series / border
-DAY_BG = "#FFFBEB"          # Warm light Day card background
-DAY_INK = "#451A03"         # High-contrast Day text (AAA)
-DAY_MUTED = "#92400E"
+DAY_CORAL = "#EA580C"       # Primary Day series / border / accent
+DAY_TEXT = "#C2410C"        # High-contrast coral label text on #F8FAFC / #FFFFFF
+DAY_ROW_BG = "#FFF7ED"      # Subtle warm coral tint for M2 Day table rows
+DAY_ROW_INK = "#7C2D12"     # High-contrast ink on Day table rows
 
-NIGHT_INDIGO = "#4338CA"    # Primary Night series / accent
-NIGHT_DEEP = "#1E1B4B"      # Deep navy-indigo Night card background
-NIGHT_INK = "#F8FAFC"       # Crisp Night text (AAA)
-NIGHT_MUTED = "#C7D2FE"
+NIGHT_TEAL = "#0F766E"      # Primary Night series / banner accent / chips
+NIGHT_DEEP = "#0F766E"      # Deep teal Night verdict card background
+NIGHT_INK = "#FFFFFF"       # Crisp white text on #0F766E (5.47:1 AA+)
+NIGHT_MUTED = "#CCFBF1"     # Pale mint label on #0F766E (5.0:1 AA)
+NIGHT_ROW_BG = "#F0FDFA"    # Subtle cool teal tint for M2 Night table rows
+NIGHT_ROW_INK = "#134E4A"   # High-contrast ink on Night table rows
 
-SLATE_INK = "#0F172A"
+NAVY = "#0F172A"            # Headings and banner background
+CARD_BG = "#F8FAFC"         # Very light grey cards
 SLATE_SUB = "#475569"
 GRID_COLOR = "#E2E8F0"
 ZERO_LINE = "#64748B"
 FONT_FAMILY = "Inter, Segoe UI, Arial, sans-serif"
 
-# Compact inline SVGs (zero external images, zero animations)
-OWL_SVG = """
-<svg width="34" height="34" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path d="M10 11L14 15.5C15.8 14.5 17.8 14 20 14C22.2 14 24.2 14.5 26 15.5L30 11L29 20.5C29 27 25 32 20 32C15 32 11 27 11 20.5L10 11Z" fill="#312E81" stroke="#C7D2FE" stroke-width="1.6" stroke-linejoin="round"/>
-  <circle cx="15.5" cy="20" r="4.2" fill="#FFFBEB"/>
-  <circle cx="24.5" cy="20" r="4.2" fill="#FFFBEB"/>
-  <circle cx="15.5" cy="20" r="1.9" fill="#0F172A"/>
-  <circle cx="24.5" cy="20" r="1.9" fill="#0F172A"/>
-  <path d="M18.2 23.2L20 26L21.8 23.2H18.2Z" fill="#F59E0B"/>
-</svg>
-"""
-
-SUN_SVG = """
-<svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <circle cx="14" cy="14" r="5.5" fill="#D97706"/>
-  <g stroke="#D97706" stroke-width="2" stroke-linecap="round">
-    <line x1="14" y1="2.5" x2="14" y2="5.5"/>
-    <line x1="14" y1="22.5" x2="14" y2="25.5"/>
-    <line x1="2.5" y1="14" x2="5.5" y2="14"/>
-    <line x1="22.5" y1="14" x2="25.5" y2="14"/>
-    <line x1="5.8" y1="5.8" x2="8" y2="8"/>
-    <line x1="20" y1="20" x2="22.2" y2="22.2"/>
-    <line x1="22.2" y1="5.8" x2="20" y2="8"/>
-    <line x1="8" y1="20" x2="5.8" y2="22.2"/>
-  </g>
-</svg>
-"""
-
-MOON_SVG = """
-<svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path d="M21.5 17.8A9 9 0 0 1 10.2 6.5a9 9 0 1 0 11.3 11.3Z" fill="#C7D2FE"/>
-</svg>
-"""
+# Single-line inline SVGs (zero indentation, zero blank lines, zero external images)
+OWL_SVG = '<svg width="36" height="36" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M10 11L14 15.5C15.8 14.5 17.8 14 20 14C22.2 14 24.2 14.5 26 15.5L30 11L29 20.5C29 27 25 32 20 32C15 32 11 27 11 20.5L10 11Z" fill="#0F766E" stroke="#99F6E4" stroke-width="1.6" stroke-linejoin="round"/><circle cx="15.5" cy="20" r="4.2" fill="#F8FAFC"/><circle cx="24.5" cy="20" r="4.2" fill="#F8FAFC"/><circle cx="15.5" cy="20" r="1.9" fill="#0F172A"/><circle cx="24.5" cy="20" r="1.9" fill="#0F172A"/><path d="M18.2 23.2L20 26L21.8 23.2H18.2Z" fill="#EA580C"/></svg>'
+SUN_SVG = '<svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="14" cy="14" r="5.5" fill="#EA580C"/><g stroke="#EA580C" stroke-width="2" stroke-linecap="round"><line x1="14" y1="2.5" x2="14" y2="5.5"/><line x1="14" y1="22.5" x2="14" y2="25.5"/><line x1="2.5" y1="14" x2="5.5" y2="14"/><line x1="22.5" y1="14" x2="25.5" y2="14"/><line x1="5.8" y1="5.8" x2="8" y2="8"/><line x1="20" y1="20" x2="22.2" y2="22.2"/><line x1="22.2" y1="5.8" x2="20" y2="8"/><line x1="8" y1="20" x2="5.8" y2="22.2"/></g></svg>'
+MOON_SVG = '<svg width="22" height="22" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M21.5 17.8A9 9 0 0 1 10.2 6.5a9 9 0 1 0 11.3 11.3Z" fill="#CCFBF1"/></svg>'
 
 st.set_page_config(
     page_title="Zippto Night Owl",
@@ -94,139 +68,58 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.markdown(
-    f"""
-    <style>
-        .block-container {{
-            padding-top: 1.1rem;
-            padding-bottom: 2.5rem;
-            max-width: 1280px;
-        }}
-        h2, h3, h4 {{
-            font-family: {FONT_FAMILY};
-            letter-spacing: -0.01em;
-        }}
-        /* Deep navy night-sky header banner (static stars, no animation) */
-        .night-banner {{
-            background:
-                radial-gradient(1.3px 1.3px at 14% 26%, rgba(255,255,255,0.55) 50%, transparent 100%),
-                radial-gradient(1px 1px at 28% 68%, rgba(199,210,254,0.45) 50%, transparent 100%),
-                radial-gradient(1.4px 1.4px at 56% 22%, rgba(255,255,255,0.5) 50%, transparent 100%),
-                radial-gradient(1px 1px at 74% 62%, rgba(199,210,254,0.4) 50%, transparent 100%),
-                radial-gradient(1.5px 1.5px at 88% 30%, rgba(254,243,199,0.55) 50%, transparent 100%),
-                radial-gradient(1px 1px at 93% 74%, rgba(255,255,255,0.45) 50%, transparent 100%),
-                linear-gradient(135deg, #0B1120 0%, #1E1B4B 60%, #312E81 100%);
-            border-radius: 12px;
-            padding: 1.15rem 1.45rem;
-            margin-bottom: 0.9rem;
-            border: 1px solid #312E81;
-            display: flex;
-            align-items: center;
-            gap: 0.9rem;
-        }}
-        .banner-title {{
-            color: #F8FAFC;
-            font-size: 1.7rem;
-            font-weight: 700;
-            line-height: 1.15;
-            margin: 0;
-            font-family: {FONT_FAMILY};
-        }}
-        .banner-sub {{
-            color: #C7D2FE;
-            font-size: 0.88rem;
-            margin: 0.25rem 0 0 0;
-        }}
-        /* Side-by-side Day vs Night verdict cards (AAA contrast in light & dark mode) */
-        .verdict-card {{
-            border-radius: 12px;
-            padding: 1.05rem 1.25rem;
-            margin-bottom: 0.75rem;
-            font-family: {FONT_FAMILY};
-        }}
-        .day-card {{
-            background-color: {DAY_BG};
-            border: 1.5px solid #F59E0B;
-            color: {DAY_INK};
-        }}
-        .night-card {{
-            background-color: {NIGHT_DEEP};
-            border: 1.5px solid #4F46E5;
-            color: {NIGHT_INK};
-        }}
-        .card-head {{
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-size: 0.78rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-        }}
-        .day-card .card-head {{ color: {DAY_MUTED}; }}
-        .night-card .card-head {{ color: {NIGHT_MUTED}; }}
-        .card-value {{
-            font-size: 2rem;
-            font-weight: 800;
-            margin: 0.3rem 0 0.15rem 0;
-            line-height: 1.1;
-        }}
-        .day-card .card-value {{ color: {DAY_INK}; }}
-        .night-card .card-value {{ color: {NIGHT_INK}; }}
-        .card-meta {{
-            font-size: 0.84rem;
-            margin: 0;
-        }}
-        .day-card .card-meta {{ color: {DAY_MUTED}; }}
-        .night-card .card-meta {{ color: {NIGHT_MUTED}; }}
-        /* Clean rounded KPI cards (theme-aware contrast for light & dark mode) */
-        div[data-testid="stMetric"] {{
-            background-color: var(--secondary-background-color);
-            border: 1px solid rgba(100, 116, 139, 0.28);
-            border-top: 3px solid {NIGHT_INDIGO};
-            border-radius: 10px;
-            padding: 0.8rem 0.9rem;
-            min-height: 108px;
-        }}
-        div[data-testid="stMetricLabel"] p {{
-            font-size: 0.75rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            opacity: 0.8;
-        }}
-        div[data-testid="stMetricValue"] {{
-            font-size: 1.42rem;
-            font-weight: 700;
-        }}
-        button[data-baseweb="tab"] {{
-            padding: 0.5rem 0.7rem;
-            font-size: 0.84rem;
-            font-weight: 600;
-        }}
-    </style>
-    """,
-    unsafe_allow_html=True,
+THEME_CSS = (
+    "<style>"
+    f".stApp{{background-color:#FFFFFF;color:{NAVY};}}"
+    "section[data-testid=\"stSidebar\"]{background-color:#F8FAFC;border-right:1px solid #E2E8F0;}"
+    ".block-container{padding-top:1.1rem;padding-bottom:2.5rem;max-width:1280px;}"
+    f"h1,h2,h3,h4{{font-family:{FONT_FAMILY};color:{NAVY};letter-spacing:-0.01em;}}"
+    f"span[data-baseweb=\"tag\"]{{background-color:{NIGHT_TEAL}!important;color:#FFFFFF!important;border-radius:6px!important;}}"
+    "span[data-baseweb=\"tag\"] span{color:#FFFFFF!important;}"
+    "span[data-baseweb=\"tag\"] svg{fill:#FFFFFF!important;}"
+    f".night-banner{{background-color:{NAVY};background-image:radial-gradient(1.3px 1.3px at 14% 26%,rgba(255,255,255,0.45) 50%,transparent 100%),radial-gradient(1px 1px at 30% 68%,rgba(153,246,228,0.45) 50%,transparent 100%),radial-gradient(1.4px 1.4px at 56% 22%,rgba(255,255,255,0.45) 50%,transparent 100%),radial-gradient(1px 1px at 74% 62%,rgba(153,246,228,0.38) 50%,transparent 100%),radial-gradient(1.5px 1.5px at 88% 30%,rgba(255,237,213,0.5) 50%,transparent 100%),radial-gradient(1px 1px at 94% 74%,rgba(255,255,255,0.4) 50%,transparent 100%);border-radius:12px;padding:1.1rem 1.4rem;margin-bottom:0.9rem;border:1px solid #1E293B;display:flex;align-items:center;gap:0.9rem;}}"
+    f".banner-title{{color:#FFFFFF;font-size:1.7rem;font-weight:700;line-height:1.15;margin:0;font-family:{FONT_FAMILY};}}"
+    ".banner-sub{color:#CBD5E1;font-size:0.88rem;margin:0.25rem 0 0 0;}"
+    f".verdict-card{{border-radius:12px;padding:1.05rem 1.25rem;margin-bottom:0.75rem;font-family:{FONT_FAMILY};}}"
+    f".day-card{{background-color:{CARD_BG};border:1.5px solid {DAY_CORAL};border-top:5px solid {DAY_CORAL};color:{NAVY};}}"
+    f".night-card{{background-color:{NIGHT_DEEP};border:1.5px solid {NIGHT_DEEP};border-top:5px solid #0D9488;color:{NIGHT_INK};}}"
+    ".card-head{display:flex;align-items:center;gap:0.5rem;font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;}"
+    f".day-card .card-head{{color:{DAY_TEXT};}}"
+    f".night-card .card-head{{color:{NIGHT_MUTED};}}"
+    ".card-value{font-size:2rem;font-weight:800;margin:0.3rem 0 0.15rem 0;line-height:1.1;}"
+    f".day-card .card-value{{color:{NAVY};}}"
+    f".night-card .card-value{{color:{NIGHT_INK};}}"
+    ".card-meta{font-size:0.84rem;margin:0;}"
+    f".day-card .card-meta{{color:{SLATE_SUB};}}"
+    f".night-card .card-meta{{color:{NIGHT_MUTED};}}"
+    f"div[data-testid=\"stMetric\"]{{background-color:{CARD_BG};border:1px solid {GRID_COLOR};border-top:3px solid {NIGHT_TEAL};border-radius:10px;padding:0.8rem 0.9rem;min-height:108px;color:{NAVY};}}"
+    f"div[data-testid=\"stMetricLabel\"] p{{font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:{SLATE_SUB};}}"
+    f"div[data-testid=\"stMetricValue\"]{{font-size:1.42rem;font-weight:700;color:{NAVY};}}"
+    f"button[data-baseweb=\"tab\"]{{padding:0.5rem 0.7rem;font-size:0.84rem;font-weight:600;color:{NAVY};}}"
+    f"button[data-baseweb=\"tab\"][aria-selected=\"true\"]{{color:{NIGHT_TEAL};}}"
+    f"div[data-baseweb=\"tab-highlight\"]{{background-color:{NIGHT_TEAL};}}"
+    "</style>"
 )
+st.markdown(THEME_CSS, unsafe_allow_html=True)
 
 
 def apply_chart_theme(fig: go.Figure, height: int = 355) -> go.Figure:
-    """Uniform white card canvas so charts stay crisp in both light and dark mode."""
+    """Uniform white card canvas so charts stay crisp with navy text and teal/coral series."""
     fig.update_layout(
-        font=dict(family=FONT_FAMILY, color=SLATE_INK, size=12),
-        title_font=dict(family=FONT_FAMILY, color=SLATE_INK, size=13.5),
+        font=dict(family=FONT_FAMILY, color=NAVY, size=12),
+        title_font=dict(family=FONT_FAMILY, color=NAVY, size=13.5),
         plot_bgcolor="#FFFFFF",
         paper_bgcolor="#FFFFFF",
         height=height,
         margin=dict(l=48, r=20, t=48, b=46),
         legend=dict(
             orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0,
-            title_text="", font=dict(color=SLATE_INK, size=11),
+            title_text="", font=dict(color=NAVY, size=11),
         ),
-        coloraxis_colorbar=dict(title="CM / Ord (₹)", tickfont=dict(color=SLATE_INK)),
+        coloraxis_colorbar=dict(title="CM / Ord (₹)", tickfont=dict(color=NAVY)),
     )
-    fig.update_xaxes(showgrid=False, linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=SLATE_INK))
-    fig.update_yaxes(showgrid=True, gridcolor="#F1F5F9", linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=SLATE_INK))
+    fig.update_xaxes(showgrid=False, linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=NAVY))
+    fig.update_yaxes(showgrid=True, gridcolor="#F1F5F9", linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=NAVY))
     return fig
 
 
@@ -400,8 +293,8 @@ def show_table(df: pd.DataFrame, tint_band: bool = False) -> None:
     if tint_band and "Hour Band" in disp.columns:
         def _tint(row):
             if "Night" in str(row["Hour Band"]):
-                return ["background-color: #EEF2FF; color: #1E1B4B;"] * len(row)
-            return ["background-color: #FFFBEB; color: #451A03;"] * len(row)
+                return [f"background-color: {NIGHT_ROW_BG}; color: {NIGHT_ROW_INK};"] * len(row)
+            return [f"background-color: {DAY_ROW_BG}; color: {DAY_ROW_INK};"] * len(row)
         st.dataframe(disp.style.apply(_tint, axis=1), width="stretch", hide_index=True)
     else:
         st.dataframe(disp, width="stretch", hide_index=True)
@@ -484,23 +377,21 @@ with st.sidebar.expander("Night Store Cost Rules"):
 st.sidebar.caption("Source: compact Parquet (`dashboard/data/`). No raw CSVs.")
 
 # ---------------------------------------------------------------------------
-# Deep Navy Night-Sky Banner + Small Owl Mark
+# Navy Header Banner + Inline Owl Mark (single flat string — never a code block)
 # ---------------------------------------------------------------------------
-st.markdown(
-    f"""
-    <div class="night-banner">
-        {OWL_SVG}
-        <div>
-            <p class="banner-title">Zippto Night Owl</p>
-            <p class="banner-sub">Day vs Night Unit Economics &amp; Fee-Waiver Experiment · 3 Aug – 22 Nov 2026 (16 weeks, IST) · Night launch: 28 Sep 2026 (W9)</p>
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True,
+banner_html = (
+    '<div class="night-banner">'
+    + OWL_SVG
+    + '<div>'
+    + '<p class="banner-title">Zippto Night Owl</p>'
+    + '<p class="banner-sub">Day vs Night Unit Economics &amp; Fee-Waiver Experiment · 3 Aug – 22 Nov 2026 (16 weeks, IST) · Night launch: 28 Sep 2026 (W9)</p>'
+    + '</div>'
+    + '</div>'
 )
+st.markdown(banner_html, unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
-# Side-by-Side Day (Amber/Sun) vs Night (Indigo/Moon) Verdict Cards
+# Side-by-Side Day (Coral on #F8FAFC) vs Night (Deep Teal) Verdict Cards
 # ---------------------------------------------------------------------------
 ue_headline = compute_hour_band_city_ue(orders_df, cal_df, margin_mode="headline")
 day_ue = ue_headline[ue_headline["hour_band"] != "00:00-04:00 (Night)"]
@@ -512,29 +403,30 @@ night_orders_tot = int(night_ue["orders"].sum())
 night_cm_tot = float(night_ue["total_cm"].sum())
 night_cm_po = night_cm_tot / night_orders_tot
 
+day_card_html = (
+    '<div class="verdict-card day-card">'
+    + '<div class="card-head">'
+    + SUN_SVG
+    + '<span>Day · 06:00–24:00 IST · Since launch, all cities</span></div>'
+    + f'<div class="card-value">{fmt_inr(day_cm_po, 2, show_plus=True)} per order</div>'
+    + f'<p class="card-meta">Margin-positive · {day_orders_tot:,} orders · Total CM {fmt_inr(day_cm_tot, 0, show_plus=True)} (headline)</p>'
+    + '</div>'
+)
+night_card_html = (
+    '<div class="verdict-card night-card">'
+    + '<div class="card-head">'
+    + MOON_SVG
+    + '<span>Night · 00:00–04:00 IST · Since launch, all cities</span></div>'
+    + f'<div class="card-value">{fmt_inr(night_cm_po, 2, show_plus=True)} per order</div>'
+    + f'<p class="card-meta">Margin-negative · {night_orders_tot:,} orders · Total CM {fmt_inr(night_cm_tot, 0, show_plus=True)} (headline)</p>'
+    + '</div>'
+)
+
 vc1, vc2 = st.columns(2)
 with vc1:
-    st.markdown(
-        f"""
-        <div class="verdict-card day-card">
-            <div class="card-head">{SUN_SVG}<span>Day · 06:00–24:00 IST · Since launch, all cities</span></div>
-            <div class="card-value">{fmt_inr(day_cm_po, 2, show_plus=True)} per order</div>
-            <p class="card-meta">Margin-positive · {day_orders_tot:,} orders · Total CM {fmt_inr(day_cm_tot, 0, show_plus=True)} (headline)</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(day_card_html, unsafe_allow_html=True)
 with vc2:
-    st.markdown(
-        f"""
-        <div class="verdict-card night-card">
-            <div class="card-head">{MOON_SVG}<span>Night · 00:00–04:00 IST · Since launch, all cities</span></div>
-            <div class="card-value">{fmt_inr(night_cm_po, 2, show_plus=True)} per order</div>
-            <p class="card-meta">Margin-negative · {night_orders_tot:,} orders · Total CM {fmt_inr(night_cm_tot, 0, show_plus=True)} (headline)</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(night_card_html, unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
 # 24-Hour Strip — Orders by Hour (IST), 00:00–04:00 shaded as Night
@@ -548,7 +440,7 @@ hr_counts["orders"] = hr_counts["orders"].fillna(0).astype(int)
 hr_counts["band"] = hr_counts["hour_ist"].apply(lambda h: "Night" if h < 4 else ("Closed" if h < 6 else "Day"))
 
 fig_24 = go.Figure()
-for band_name, color in [("Night", NIGHT_INDIGO), ("Day", DAY_AMBER)]:
+for band_name, color in [("Night", NIGHT_TEAL), ("Day", DAY_CORAL)]:
     sub = hr_counts[hr_counts["band"] == band_name]
     fig_24.add_trace(go.Bar(
         x=sub["hour_ist"], y=sub["orders"], name=band_name,
@@ -556,9 +448,9 @@ for band_name, color in [("Night", NIGHT_INDIGO), ("Day", DAY_AMBER)]:
         hovertemplate="Hour %{x:02d}:00 IST<br>Orders: %{y:,}<extra>" + band_name + "</extra>",
     ))
 fig_24.add_vrect(
-    x0=-0.5, x1=3.5, fillcolor=NIGHT_INDIGO, opacity=0.11, layer="below", line_width=0,
+    x0=-0.5, x1=3.5, fillcolor=NIGHT_TEAL, opacity=0.10, layer="below", line_width=0,
     annotation_text="Night (00:00–04:00)", annotation_position="top left",
-    annotation_font=dict(color=NIGHT_DEEP, size=10.5),
+    annotation_font=dict(color=NIGHT_TEAL, size=10.5),
 )
 fig_24.add_annotation(
     x=4.5, y=max(hr_counts["orders"].max() * 0.14, 400), text="Closed",
@@ -655,7 +547,7 @@ with tab_overview:
             wk_grp, x="week_num", y="orders", color="Band",
             barmode="stack", title="Delivered Orders by Week",
             labels={"week_num": "Week Number", "orders": "Delivered Orders (count)"},
-            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
+            color_discrete_map={"Day": DAY_CORAL, "Night": NIGHT_TEAL},
         )
         fig_wk.update_xaxes(dtick=1)
         col_l.plotly_chart(apply_chart_theme(fig_wk), width="stretch")
@@ -676,7 +568,7 @@ with tab_overview:
             wk_cm_df, x="week_num", y="margin_per_order", color="Band",
             markers=True, title=f"Margin / Order by Week ({MARGIN_LABELS[margin_mode].split(' (')[0]})",
             labels={"week_num": "Week Number", "margin_per_order": "Contribution Margin / Order (₹)"},
-            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
+            color_discrete_map={"Day": DAY_CORAL, "Night": NIGHT_TEAL},
         )
         fig_cm.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
         fig_cm.update_xaxes(dtick=1)
@@ -703,9 +595,9 @@ with tab_overview:
             orientation="v", measure=measures, x=x_vals, y=y_vals,
             text=[f"₹{v:+.2f}" if m == "relative" else f"₹{v:.2f}" for v, m in zip(y_vals, measures)],
             textposition="outside",
-            increasing=dict(marker=dict(color=DAY_AMBER)),
-            decreasing=dict(marker=dict(color=NIGHT_INDIGO)),
-            totals=dict(marker=dict(color=NIGHT_DEEP)),
+            increasing=dict(marker=dict(color=DAY_CORAL)),
+            decreasing=dict(marker=dict(color=NIGHT_TEAL)),
+            totals=dict(marker=dict(color=NAVY)),
             connector=dict(line=dict(color=GRID_COLOR, width=1)),
         ))
         fig_wf.update_layout(title="Per-Order Contribution Margin Waterfall (₹)", yaxis_title="₹ per Order", showlegend=False)
@@ -729,7 +621,7 @@ with tab_overview:
     else:
         st.success(f"**Is night delivery margin-positive? Yes.** Overall night CM = **{fmt_inr(n_cm_po, 2)}/order**.")
     st.caption(
-        "Amber rows = Day bands; Indigo rows = Night band (00:00–04:00 IST). "
+        "Warm coral rows = Day bands; Soft teal rows = Night band (00:00–04:00 IST). "
         "Bridge: GMV − discount → 22% goods margin + delivery fee = net revenue − rider cost − ₹7 packaging − ₹2,300/store-night store cost = CM/order."
     )
     show_table(m2_tbl, tint_band=True)
@@ -746,7 +638,7 @@ with tab_drill:
         fig_c = px.bar(
             city_summary.sort_values("margin_per_order"),
             x="city", y="margin_per_order", color="margin_per_order",
-            color_continuous_scale=[[0.0, NIGHT_INDIGO], [0.5, "#E2E8F0"], [1.0, DAY_AMBER]],
+            color_continuous_scale=[[0.0, NIGHT_TEAL], [0.5, "#E2E8F0"], [1.0, DAY_CORAL]],
             color_continuous_midpoint=0,
             title="Step 1 — City Contribution Margin per Order (₹)",
             labels={"city": "City", "margin_per_order": "Margin / Order (₹)"},
@@ -764,7 +656,7 @@ with tab_drill:
         fig_s = px.bar(
             store_summary.sort_values("margin_per_order"),
             x="store_id", y="margin_per_order", color="margin_per_order",
-            color_continuous_scale=[[0.0, NIGHT_INDIGO], [0.5, "#E2E8F0"], [1.0, DAY_AMBER]],
+            color_continuous_scale=[[0.0, NIGHT_TEAL], [0.5, "#E2E8F0"], [1.0, DAY_CORAL]],
             color_continuous_midpoint=0,
             title=f"Step 2 — Stores in {drill_city}: Margin per Order (₹)",
             labels={"store_id": "Store ID", "margin_per_order": "Margin / Order (₹)"},
@@ -785,7 +677,7 @@ with tab_drill:
         col_h1, col_h2 = st.columns([3, 2])
         fig_h = px.bar(
             hour_summary, x="hour_ist", y="orders", color="Band",
-            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
+            color_discrete_map={"Day": DAY_CORAL, "Night": NIGHT_TEAL},
             title=f"Step 3 — Hourly Orders at {drill_store} (IST)",
             labels={"hour_ist": "Hour of Day (IST)", "orders": "Delivered Orders (count)"},
         )
@@ -823,8 +715,8 @@ with tab_exp:
         ),
         mode="lines+markers+text", text=[f"{v:+.1f}%" for v in wk_exp["night_lift_pct"]],
         textposition="top center", name="Night Lift % (95% CI)",
-        line=dict(color=NIGHT_INDIGO, width=2.5),
-        marker=dict(color=NIGHT_DEEP, size=7),
+        line=dict(color=NIGHT_TEAL, width=2.5),
+        marker=dict(color=NAVY, size=7),
     ))
     fig_nov.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
     fig_nov.update_layout(
@@ -847,7 +739,7 @@ with tab_exp:
         cf_plot, x="city", y="cm_per_order", color="Scenario", barmode="group",
         title="Night CM / Order: Actual vs No-Waiver Model (₹25)",
         labels={"city": "City", "cm_per_order": "Contribution Margin / Order (₹)"},
-        color_discrete_map={"Actual (50% waived)": NIGHT_INDIGO, "No-Waiver Model (₹25)": DAY_AMBER},
+        color_discrete_map={"Actual (50% waived)": NIGHT_TEAL, "No-Waiver Model (₹25)": DAY_CORAL},
         text_auto=".2f",
     )
     fig_cf.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
@@ -938,12 +830,12 @@ with tab_whatif:
     fig_wi = go.Figure()
     fig_wi.add_trace(go.Scatter(
         x=ret_grid, y=curve_cm, mode="lines", name="Night Margin (₹)",
-        line=dict(color=NIGHT_INDIGO, width=2.5),
+        line=dict(color=NIGHT_TEAL, width=2.5),
     ))
     fig_wi.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
     fig_wi.add_trace(go.Scatter(
         x=[wi_retention], y=[sc["night_margin_total"]], mode="markers",
-        marker=dict(size=12, color=DAY_AMBER, line=dict(color=NIGHT_DEEP, width=1.5)),
+        marker=dict(size=12, color=DAY_CORAL, line=dict(color=NAVY, width=1.5)),
         name="Selected Assumption",
     ))
     if min_ret is not None and 0 <= min_ret <= 100:
