@@ -34,6 +34,128 @@ def _normalize(text: str) -> str:
     return t
 
 
+CITY_ALIASES: dict[str, str] = {
+    "bengaluru": "Bengaluru",
+    "bangalore": "Bengaluru",
+    "blr": "Bengaluru",
+    "mumbai": "Mumbai",
+    "bombay": "Mumbai",
+    "gurugram": "Gurugram",
+    "gurgaon": "Gurugram",
+    "hyderabad": "Hyderabad",
+    "hyd": "Hyderabad",
+}
+
+MONTH_PATTERN = re.compile(
+    r"\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|"
+    r"august|aug|september|sept|sep|october|oct|november|nov|december|dec)\b"
+)
+
+
+def detect_requested_filters(text: str) -> dict[str, list[str]]:
+    """Detect all filter dimensions explicitly requested in a user question.
+
+    Dimensions:
+      - city: specific city names / aliases
+      - period: pre_launch, post_launch, all_16_weeks, specific week(s), month(s), date(s), forecast window
+      - band: night, day
+      - hour: specific clock hour / sub-band (e.g. 2 am, 01:00, early morning, late evening)
+      - exp_group: free_delivery, control
+    """
+    norm = _normalize(text)
+    tokens = set(norm.split())
+    filters: dict[str, list[str]] = {
+        "city": [],
+        "period": [],
+        "band": [],
+        "hour": [],
+        "exp_group": [],
+    }
+
+    # 1. Cities
+    found_cities: set[str] = set()
+    for alias, canon in CITY_ALIASES.items():
+        if re.search(rf"\b{re.escape(alias)}\b", norm):
+            found_cities.add(canon)
+    if found_cities:
+        filters["city"] = sorted(found_cities)
+
+    # 2. Time periods
+    periods: list[str] = []
+    if re.search(r"\b(before\s+launch|pre[\s-]launch|prior\s+to\s+launch|before\s+sep\s*28|before\s+28\s*sep|before\s+28\s+september|w1\s*[-–to]+\s*w?8|weeks?\s*1\s*[-–to]+\s*8)\b", norm):
+        periods.append("pre_launch")
+    if re.search(r"\b(since\s+launch|after\s+launch|post[\s-]launch|on\s+or\s+after\s+28\s+sep|w9\s*[-–to]+\s*w?16|weeks?\s*9\s*[-–to]+\s*16)\b", norm):
+        periods.append("post_launch")
+    if re.search(r"\b(all\s+16\s+weeks|16\s+weeks)\b", norm):
+        periods.append("all_16_weeks")
+    if re.search(r"\b(next\s+4\s+weeks|4\s*week|4-week|four\s+weeks|w17\s*[-–to]+\s*w?20|weeks?\s*17\s*[-–to]+\s*20)\b", norm):
+        periods.append("forecast_w17_w20")
+
+    # Specific single week (ignore "16 weeks" / "4 weeks" / "W9-W16" / "W17-W20" ranges already captured)
+    for m in re.finditer(r"\b(?:week|wk|w)\s*(\d{1,2})\b", norm):
+        wk_num = int(m.group(1))
+        if 1 <= wk_num <= 20:
+            # Skip if this is part of W9-16 / W1-8 / W17-20 range already tagged
+            span_ctx = norm[max(0, m.start() - 10):min(len(norm), m.end() + 12)]
+            if re.search(r"w\s*(1|9|17)\s*[-–to]+\s*w?\s*(8|16|20)", span_ctx) or re.search(r"weeks?\s*(1|9|17)\s*[-–to]+\s*(8|16|20)", span_ctx):
+                continue
+            tag = f"week_{wk_num}"
+            if tag not in periods:
+                periods.append(tag)
+
+    # Specific months (ignore "28 sep" inside launch definition phrases already covered)
+    stripped_launch = re.sub(r"(28\s+sep(?:tember)?|sep(?:tember)?\s+28)(\s+2026)?", " ", norm)
+    for mm in MONTH_PATTERN.finditer(stripped_launch):
+        mtag = f"month_{mm.group(1)}"
+        if mtag not in periods:
+            periods.append(mtag)
+
+    # Specific calendar dates or relative date phrases
+    if re.search(r"\b\d{4}\s+\d{2}\s+\d{2}\b", norm) or re.search(r"\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b", stripped_launch):
+        periods.append("specific_date")
+    if re.search(r"\b(yesterday|today|last\s+week|this\s+week|last\s+month|weekend|weekends|weekday|weekdays|diwali|festival|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", norm):
+        periods.append("specific_date_or_dow")
+
+    filters["period"] = periods
+
+    # 3. Day / Night band
+    bands: list[str] = []
+    if re.search(r"\b(night|nights|midnight|00\s*00\s*04\s*00|overnight)\b", norm):
+        bands.append("night")
+    if re.search(r"\b(day|daytime|days)\b", norm):
+        bands.append("day")
+    filters["band"] = bands
+
+    # 4. Specific clock hour / sub-band
+    hours: list[str] = []
+    raw_low = text.lower()
+    for hm in re.finditer(r"\b(\d{1,2})\s*(am|pm)\b", raw_low):
+        hours.append(f"{hm.group(1)}{hm.group(2)}")
+    for hm in re.finditer(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", raw_low):
+        # Ignore full night band notation 00:00-04:00
+        ctx = raw_low[max(0, hm.start() - 6):min(len(raw_low), hm.end() + 8)]
+        if "00:00" in ctx and "04:00" in ctx:
+            continue
+        hours.append(f"{hm.group(1)}:{hm.group(2)}")
+    for hm in re.finditer(r"\bhour\s*(\d{1,2})\b", norm):
+        hours.append(f"hour_{hm.group(1)}")
+    if re.search(r"\b(early\s+morning|morning|afternoon|evening|late\s+evening|lunch|dinner|breakfast)\b", norm):
+        hours.append("sub_day_hour_band")
+    filters["hour"] = sorted(set(hours))
+
+    # 5. Experiment group
+    exps: list[str] = []
+    if re.search(r"\b(free[\s_]delivery|treatment|waiver\s+group|waived\s+group)\b", norm) or (
+        "free" in tokens and "delivery" in tokens and "group" in tokens
+    ):
+        exps.append("free_delivery")
+    if re.search(r"\b(control|control\s+group|paid\s+group|non[\s-]waiver\s+group)\b", norm):
+        exps.append("control")
+    filters["exp_group"] = exps
+
+    return filters
+
+
 @dataclass(frozen=True)
 class Intent:
     intent_id: str
@@ -46,6 +168,13 @@ class Intent:
     sql_query: str
     resolver: Callable[[dict[str, pd.DataFrame]], tuple[str, pd.DataFrame | None]]
     negative_keywords: tuple[str, ...] = ()
+    # Strict filter support declaration (anything NOT listed here causes a refusal!)
+    allowed_periods: frozenset[str] = frozenset()
+    allowed_bands: frozenset[str] = frozenset()
+    allows_city_filter: bool = False
+    allows_hour_filter: bool = False
+    allows_exp_group_filter: bool = False
+    requires_both_exp_groups: bool = False
 
 
 def _get_qa_row(bundle: dict[str, pd.DataFrame], q_num: int) -> pd.Series:
@@ -268,6 +397,7 @@ INTENTS: list[Intent] = [
         "SELECT COUNT(*) AS delivered_orders FROM clean_delivered_orders;",
         _resolve_qa(1),
         negative_keywords=("duplicate", "utc", "night share", "repeat", "refund", "aov", "margin", "forecast", "experiment", "daytime", "on time"),
+        allowed_periods=frozenset({"all_16_weeks"}),
     ),
     Intent(
         "Q02", "12 Business Questions", "Q2: Net GMV by city since launch (ranked)",
@@ -278,6 +408,7 @@ INTENTS: list[Intent] = [
         "SELECT city, ROUND(SUM(gmv), 2) AS gross_gmv, ROUND(SUM(refund_gmv), 2) AS refund_gmv, ROUND(SUM(net_gmv), 2) AS net_gmv, RANK() OVER (ORDER BY SUM(net_gmv) DESC) AS city_rank FROM clean_delivered_orders WHERE is_post_launch GROUP BY city ORDER BY city_rank;",
         _resolve_qa(2, _city_detail),
         negative_keywords=("margin", "worst", "negative", "forecast"),
+        allowed_periods=frozenset({"post_launch"}),
     ),
     Intent(
         "Q03", "12 Business Questions", "Q3: Night share of orders (%)",
@@ -287,15 +418,20 @@ INTENTS: list[Intent] = [
         "Post-launch delivered night orders (00:00–04:00 IST) divided by all post-launch delivered orders (≥28 Sep 2026 IST).",
         "SELECT SUM(CASE WHEN is_night THEN 1 ELSE 0 END) AS night_orders, COUNT(*) AS total_orders, ROUND(100.0 * SUM(CASE WHEN is_night THEN 1 ELSE 0 END) / COUNT(*), 2) AS night_share_pct FROM clean_delivered_orders WHERE is_post_launch;",
         _resolve_qa(3),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night"}),
     ),
     Intent(
         "Q04", "12 Business Questions", "Q4: Average order value (AOV) — night vs day",
         "What is the AOV of night and day orders?",
         ("aov", "average", "order", "value", "basket", "ticket", "size", "night", "day"),
-        ("average order value", "night aov", "day aov", "basket size", "avg order value"),
+        ("average order value", "night aov", "day aov", "basket size", "avg order value", "aov"),
         "Mean gross GMV per delivered order since launch (≥28 Sep 2026 IST), split by night (00:00–04:00 IST) vs day (06:00–24:00 IST).",
         "SELECT day_night_band, COUNT(*) AS orders, ROUND(AVG(gmv), 2) AS aov_gmv FROM clean_delivered_orders WHERE is_post_launch GROUP BY day_night_band ORDER BY day_night_band DESC;",
         _resolve_qa(4),
+        negative_keywords=("duplicate", "utc", "refund", "repeat", "on time", "on-time"),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "Q05", "12 Business Questions", "Q5: On-time delivery % — night vs day",
@@ -305,6 +441,8 @@ INTENTS: list[Intent] = [
         "Percentage of post-launch delivered orders with delivered_minutes <= promised_minutes, split by night vs day.",
         "SELECT day_night_band, SUM(CASE WHEN is_on_time THEN 1 ELSE 0 END) AS on_time_orders, COUNT(*) AS total_orders, ROUND(100.0 * AVG(CASE WHEN is_on_time THEN 1.0 ELSE 0.0 END), 2) AS on_time_pct FROM clean_delivered_orders WHERE is_post_launch GROUP BY day_night_band ORDER BY day_night_band DESC;",
         _resolve_qa(5),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "Q06", "12 Business Questions", "Q6: Contribution margin per order — night vs day",
@@ -315,6 +453,8 @@ INTENTS: list[Intent] = [
         "SELECT day_night_band, orders, cm_headline_per_order, cm_sens_22_per_order, cm_sens_100_per_order FROM ue_waterfall_day_vs_night ORDER BY day_night_band DESC;",
         _resolve_qa(6),
         negative_keywords=("worst city", "which city", "most negative", "waterfall", "breakdown", "experiment", "waiver", "assigned user", "counterfactual"),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "Q07", "12 Business Questions", "Q7: City with most negative night CM/order",
@@ -324,6 +464,8 @@ INTENTS: list[Intent] = [
         "Post-launch night delivered orders ranked by city headline contribution margin per order (including each city's 224 store-nights × ₹2,300 = ₹515,200 fixed cost).",
         "SELECT city, orders, store_nights, orders_per_store_night, cm_headline, cm_headline_per_order FROM ue_by_day_night_city WHERE day_night_band = 'night' ORDER BY cm_headline_per_order ASC;",
         _resolve_qa(7, _q7_detail),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night"}),
     ),
     Intent(
         "Q08", "12 Business Questions", "Q8: Night repeat rate (%)",
@@ -333,6 +475,8 @@ INTENTS: list[Intent] = [
         "Of unique customers with ≥1 post-launch delivered night order, the % who placed ≥2 post-launch delivered night orders. Note: does NOT prove incrementality over daytime.",
         "WITH cust_night AS (SELECT customer_id, COUNT(*) AS night_orders FROM clean_delivered_orders WHERE is_post_launch AND is_night GROUP BY customer_id) SELECT COUNT(*) AS night_customers, SUM(CASE WHEN night_orders >= 2 THEN 1 ELSE 0 END) AS repeat_customers, ROUND(100.0 * SUM(CASE WHEN night_orders >= 2 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct FROM cust_night;",
         _resolve_qa(8),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night"}),
     ),
     Intent(
         "Q09", "12 Business Questions", "Q9: Refund rate — night vs day",
@@ -343,12 +487,14 @@ INTENTS: list[Intent] = [
         "SELECT day_night_band, ROUND(SUM(gmv), 2) AS gross_gmv, ROUND(-SUM(refund_gmv), 2) AS refunded_gmv, ROUND(100.0 * (-SUM(refund_gmv)) / SUM(gmv), 2) AS refund_rate_gmv_pct FROM clean_delivered_orders WHERE is_post_launch GROUP BY day_night_band ORDER BY day_night_band DESC;",
         _resolve_qa(9),
         negative_keywords=("sensitivity", "deduction", "margin impact"),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "Q10", "12 Business Questions", "Q10: Duplicate order rows removed",
         "How many duplicate order rows did you remove?",
         ("duplicate", "duplicates", "dedup", "deduplicated", "removed", "rows", "dup"),
-        ("duplicate order rows", "duplicates removed", "how many duplicates", "duplicate rows"),
+        ("duplicate order rows", "duplicates removed", "how many duplicates", "duplicate rows", "duplicate"),
         "All excess duplicate order_id rows removed from raw_orders across all statuses & test flags (3,702 total = 3,461 delivered non-test + 16 delivered test + 101 cancelled non-test + 1 cancelled test + 123 refunded non-test).",
         "SELECT (SELECT COUNT(*) FROM raw_orders) - (SELECT COUNT(*) FROM clean_orders_all) AS duplicate_rows_removed;",
         _resolve_qa(10),
@@ -371,6 +517,9 @@ INTENTS: list[Intent] = [
         "WITH user_night AS (SELECT e.customer_id, e.experiment_group, COUNT(d.order_id) AS night_orders FROM raw_experiment_assignment e LEFT JOIN clean_delivered_orders d ON e.customer_id = d.customer_id AND d.is_post_launch AND d.is_night GROUP BY e.customer_id, e.experiment_group) SELECT experiment_group, COUNT(*) AS assigned_users, SUM(night_orders) AS total_night_orders, ROUND(AVG(night_orders), 4) AS night_orders_per_user FROM user_night GROUP BY experiment_group;",
         _resolve_qa(12, _q12_detail),
         negative_keywords=("novelty", "weekly", "fade", "week 16", "srm", "balance", "compliance", "total margin", "day and night", "day+night"),
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night"}),
+        allows_exp_group_filter=True,
     ),
     # --- Margin / Unit Economics ---
     Intent(
@@ -381,6 +530,8 @@ INTENTS: list[Intent] = [
         "Full post-launch P&L bridge from GMV → discount → 22% goods margin → delivery fee → net revenue → rider cost → ₹7 packaging → ₹2,300/store-night fixed cost → contribution margin.",
         "SELECT * FROM ue_waterfall_day_vs_night;",
         _resolve_margin_waterfall,
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "M_REFUND_SENS", "Unit Economics", "Refund deduction sensitivity (0%, 22%, 100%)",
@@ -390,15 +541,20 @@ INTENTS: list[Intent] = [
         "Compares headline (0% refund deduction, literal cost_sheet.json) vs 22% (margin lost on refunded goods) vs 100% (full refunded cash lost).",
         "SELECT day_night_band, cm_headline_per_order, cm_sens_22_per_order, cm_sens_100_per_order FROM ue_waterfall_day_vs_night;",
         _resolve_refund_sens,
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
     ),
     Intent(
         "M_NO_WAIVER_CF", "Unit Economics", "No-waiver counterfactual (all pay ₹25)",
         "What happens to night margin if we end the free-delivery waiver?",
-        ("waiver", "end", "remove", "without", "counterfactual", "break-even", "breakeven", "25", "scenario", "saving", "mumbai", "bengaluru"),
+        ("waiver", "end", "remove", "without", "counterfactual", "break-even", "breakeven", "25", "scenario", "saving"),
         ("remove the waiver", "end the waiver", "without free delivery", "no waiver counterfactual", "if everyone pays 25", "break even", "breakeven", "what if we charge 25"),
         "Counterfactual scaling each city's control night orders to all assigned users at ₹25 fee with unchanged ₹20.61L fixed store cost. Model estimate — ignores daytime spillover (see Experiment total margin for the cautious ₹1.57L figure).",
         "SELECT * FROM ue_night_counterfactual_no_waiver;",
         _resolve_no_waiver_cf,
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night"}),
+        allows_exp_group_filter=True,
     ),
     # --- Experiment ---
     Intent(
@@ -409,6 +565,9 @@ INTENTS: list[Intent] = [
         "ITT Welch t-test across all 42,000 assigned users (plus HC3 OLS adjusting for pre-launch margin, orders, and tenure). Fixed store cost is identical across arms.",
         "SELECT * FROM exp_treatment_effects WHERE column = 'post_total_var_cm_headline' AND NOT ENDS_WITH(metric, '*');",
         _resolve_exp_total_cm,
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
+        allows_exp_group_filter=True,
     ),
     Intent(
         "E_NOVELTY", "Experiment (M4)", "Weekly novelty-effect check (W9–W16)",
@@ -418,6 +577,9 @@ INTENTS: list[Intent] = [
         "Weekly ITT night orders/user lift (W9–W16) and linear interaction regression (is_treatment × wk_idx) with user-clustered standard errors across all 42,000 users.",
         "SELECT * FROM exp_weekly_effects ORDER BY week_num;",
         _resolve_novelty,
+        allowed_periods=frozenset({"post_launch", "week_9", "week_10", "week_11", "week_12", "week_13", "week_14", "week_15", "week_16"}),
+        allowed_bands=frozenset({"night"}),
+        allows_exp_group_filter=True,
     ),
     Intent(
         "E_COMPLIANCE_SRM", "Experiment (M4)", "Randomisation (SRM), balance & fee compliance",
@@ -427,6 +589,9 @@ INTENTS: list[Intent] = [
         "Chi-square SRM test vs 50/50 split, city balance test, and % of orders charged ₹0 (free_delivery night) vs ₹25 (control night) vs ₹15 (all day).",
         "SELECT * FROM exp_diagnostics; SELECT * FROM exp_compliance;",
         _resolve_srm_compliance,
+        allowed_periods=frozenset({"pre_launch", "post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
+        allows_exp_group_filter=True,
     ),
     Intent(
         "E_SCOPE", "Experiment (M4)", "What the experiment CANNOT tell us (habit claim)",
@@ -436,6 +601,9 @@ INTENTS: list[Intent] = [
         "Scope check on experimental design: both arms had night delivery access; only the ₹25 delivery fee was randomised.",
         "-- Design fact: raw_experiment_assignment applies to night delivery_fee only (both arms had night access).",
         _resolve_exp_scope,
+        allowed_periods=frozenset({"post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
+        allows_exp_group_filter=True,
     ),
     # --- Bonus ---
     Intent(
@@ -447,6 +615,9 @@ INTENTS: list[Intent] = [
         "SELECT * FROM bonus_day_behavior; -- computed read-only by src/bonus_analysis.py",
         _resolve_bonus_day_behavior,
         negative_keywords=("total margin", "experiment effect", "waiver", "cannibalization"),
+        allowed_periods=frozenset({"pre_launch", "post_launch"}),
+        allowed_bands=frozenset({"night", "day"}),
+        allows_exp_group_filter=True,
     ),
     Intent(
         "B_FORECAST", "Bonus Analyses", "4-week night demand forecast by city (W17–W20)",
@@ -456,6 +627,9 @@ INTENTS: list[Intent] = [
         "Simple trailing 4-week mean (W13–W16) starting where data ends (23 Nov 2026 → 20 Dec 2026), with wide small-sample t(df=3) 95% PIs. Separate lift scenario range: 0% to W13–14 mid lift. Backtest holdout had only 8 points (weak evidence).",
         "SELECT * FROM bonus_night_forecast; -- computed read-only by src/bonus_analysis.py",
         _resolve_bonus_forecast,
+        allowed_periods=frozenset({"forecast_w17_w20", "week_17", "week_18", "week_19", "week_20", "month_november", "month_nov", "month_december", "month_dec"}),
+        allowed_bands=frozenset({"night"}),
+        allows_exp_group_filter=True,
     ),
 ]
 
@@ -508,8 +682,37 @@ def match_question(query: str) -> tuple[Intent | None, float]:
     return best_intent, round(best_score, 2)
 
 
+def unsupported_filters_for_intent(intent: Intent, req: dict[str, list[str]]) -> list[str]:
+    """Return human-readable list of requested filters the matched Intent CANNOT apply."""
+    unsupported: list[str] = []
+
+    if req["city"] and not intent.allows_city_filter:
+        unsupported.append(f"city ({', '.join(req['city'])})")
+
+    bad_periods = [p for p in req["period"] if p not in intent.allowed_periods]
+    if bad_periods:
+        unsupported.append(f"time period ({', '.join(bad_periods)})")
+
+    bad_bands = [b for b in req["band"] if b not in intent.allowed_bands]
+    if bad_bands:
+        unsupported.append(f"day/night band ({', '.join(bad_bands)})")
+
+    if req["hour"] and not intent.allows_hour_filter:
+        unsupported.append(f"hour ({', '.join(req['hour'])})")
+
+    if req["exp_group"] and not intent.allows_exp_group_filter:
+        unsupported.append(f"experiment group ({', '.join(req['exp_group'])})")
+
+    return unsupported
+
+
 def ask_data(query: str, bundle: dict[str, pd.DataFrame]) -> dict[str, Any]:
-    """Run a user question through the deterministic catalog and return a structured result."""
+    """Run a user question through the deterministic catalog and return a structured result.
+
+    Strict guardrail: if the question contains ANY filter (city, time period, day/night,
+    hour, or experiment group) that the matched query does NOT apply, REFUSE and explain
+    which filter(s) cannot be applied. Never silently return a broader answer.
+    """
     intent, score = match_question(query)
     if intent is None:
         return {
@@ -525,8 +728,32 @@ def ask_data(query: str, bundle: dict[str, pd.DataFrame]) -> dict[str, Any]:
             "definition": None,
             "table": None,
             "score": score,
+            "unsupported_filters": [],
             "examples": get_example_questions(),
         }
+
+    req_filters = detect_requested_filters(query)
+    unsupported = unsupported_filters_for_intent(intent, req_filters)
+    if unsupported:
+        filt_str = "; ".join(unsupported)
+        return {
+            "matched": False,
+            "intent_id": intent.intent_id,
+            "category": intent.category,
+            "title": f"Cannot apply filter(s) to {intent.intent_id}",
+            "answer": (
+                f"I refuse to return a broader answer that ignores your filters. "
+                f"The closest verified query ({intent.intent_id}: {intent.title}) cannot apply: {filt_str}. "
+                f"Use the sidebar filters on the Overview / Drill-Down tabs for sliced views, or ask the unfiltered question below."
+            ),
+            "sql_query": None,
+            "definition": intent.definition,
+            "table": None,
+            "score": score,
+            "unsupported_filters": unsupported,
+            "examples": [(intent.category, intent.example_question)],
+        }
+
     answer, table = intent.resolver(bundle)
     return {
         "matched": True,
@@ -538,6 +765,7 @@ def ask_data(query: str, bundle: dict[str, pd.DataFrame]) -> dict[str, Any]:
         "definition": intent.definition,
         "table": table,
         "score": score,
+        "unsupported_filters": [],
         "examples": [],
     }
 

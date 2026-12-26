@@ -113,3 +113,61 @@ def test_key_live_numbers_in_answers(bundle):
     assert "-7.47" in ask_data("total margin per user day+night", bundle)["answer"] or "−7.47" in ask_data("total margin per user day+night", bundle)["answer"]
     assert "13,766" in ask_data("4-week night demand forecast", bundle)["answer"]
     assert "NOT causal" in ask_data("do night users order more in the daytime", bundle)["answer"]
+
+
+@pytest.mark.parametrize(
+    "filtered_question,expected_missing_substrings",
+    [
+        # Exact bug reported by user!
+        ("What was Mumbai's night on-time % before launch?", ["city", "Mumbai", "time period", "pre_launch"]),
+        # City filters on aggregate intents
+        ("How many delivered orders in Bengaluru?", ["city", "Bengaluru"]),
+        ("What is Gurugram's night share?", ["city", "Gurugram"]),
+        ("What is the night AOV in Hyderabad?", ["city", "Hyderabad"]),
+        ("What is Mumbai's night repeat rate?", ["city", "Mumbai"]),
+        ("What is the refund rate in BLR?", ["city", "Bengaluru"]),
+        ("How many duplicate rows in Bombay?", ["city", "Mumbai"]),
+        ("What is the 4-week night demand forecast for Mumbai?", ["city", "Mumbai"]),
+        ("What is the fee waiver effect on total margin per user in Gurgaon?", ["city", "Gurugram"]),
+        # Time-period filters (before launch, specific week, month, date)
+        ("What was the night AOV before launch?", ["time period", "pre_launch"]),
+        ("What is the on-time % in week 12?", ["time period", "week_12"]),
+        ("What is the refund rate in October?", ["time period", "month_october"]),
+        ("How many delivered orders since launch?", ["time period", "post_launch"]),
+        ("What is the contribution margin per order on 15 Oct?", ["time period", "month_oct"]),
+        ("What is the night repeat rate on weekends?", ["time period", "specific_date_or_dow"]),
+        ("What is the novelty effect in August?", ["time period", "month_august"]),
+        # Hour filters
+        ("What is the night on-time % at 2 AM?", ["hour", "2am"]),
+        ("What is the contribution margin per order at 01:00?", ["hour", "01:00"]),
+        ("What is the AOV during late evening?", ["hour", "sub_day_hour_band"]),
+        ("What is the night repeat rate for hour 3?", ["hour", "hour_3"]),
+        # Experiment-group filters on non-experiment intents
+        ("What is the night AOV for the control group?", ["experiment group", "control"]),
+        ("What is the night repeat rate for free_delivery users?", ["experiment group", "free_delivery"]),
+        ("What is the on-time % for free delivery group?", ["experiment group", "free_delivery"]),
+        ("What is the refund rate for control group?", ["experiment group", "control"]),
+        # Band filters on non-band intents
+        ("How many delivered orders at night?", ["day/night band", "night"]),
+        ("How many duplicate night order rows did you remove?", ["day/night band", "night"]),
+        ("How many raw UTC rows at night?", ["day/night band", "night"]),
+        ("Do night users order more in the daytime in Bengaluru?", ["city", "Bengaluru"]),
+    ],
+)
+def test_unsupported_filters_are_strictly_refused(bundle, filtered_question, expected_missing_substrings):
+    res = ask_data(filtered_question, bundle)
+    assert res["matched"] is False, f"MUST refuse unsupported filter: '{filtered_question}' (returned {res['intent_id']}: {res['answer']})"
+    assert res["sql_query"] is None
+    assert len(res["unsupported_filters"]) > 0, f"Expected unsupported_filters populated for '{filtered_question}'"
+    ans_lower = res["answer"].lower()
+    for sub in expected_missing_substrings:
+        assert sub.lower() in ans_lower, f"Expected '{sub}' mentioned in refusal for '{filtered_question}': {res['answer']}"
+
+
+def test_filter_refusal_message_clean_for_user_example(bundle):
+    res = ask_data("What was Mumbai's night on-time % before launch?", bundle)
+    assert res["matched"] is False
+    assert "broader answer" in res["answer"].lower()
+    assert "Mumbai" in res["answer"]
+    assert "pre_launch" in res["answer"]
+

@@ -394,7 +394,10 @@ with tab_ask:
             if res["table"] is not None:
                 st.dataframe(res["table"], width="stretch", hide_index=True)
         else:
-            st.warning(f"**Out of scope / no confident match.** {res['answer']}")
+            if res.get("unsupported_filters"):
+                st.warning(f"**Cannot apply requested filter(s).** {res['answer']}")
+            else:
+                st.warning(f"**Out of scope / no confident match.** {res['answer']}")
 
     with st.expander("Example questions you can ask", expanded=not bool(query_text.strip())):
         by_cat: dict[str, list[str]] = {}
