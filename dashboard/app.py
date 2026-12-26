@@ -28,6 +28,7 @@ from metrics import (
     ALL_WEEKS,
     compute_grouped_metrics,
     compute_kpis,
+    compute_store_consolidation_scenario,
     filter_orders,
     load_dashboard_bundle,
 )
@@ -175,10 +176,11 @@ st.caption(
 # ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
-tab_overview, tab_drill, tab_exp, tab_dq, tab_ask = st.tabs([
+tab_overview, tab_drill, tab_exp, tab_whatif, tab_dq, tab_ask = st.tabs([
     "Overview & Trends",
     "Drill-Down (City → Store → Hour)",
     "Experiment & Counterfactual (M4)",
+    "What Would Have to Be True?",
     "Data Quality & 12 Qs (M1/M3)",
     "Ask the Data",
 ])
@@ -360,7 +362,97 @@ with tab_exp:
     st.subheader("No-Waiver Counterfactual by City")
     st.dataframe(cf_df, width="stretch", hide_index=True)
 
-# === TAB 4: Data Quality & 12 Qs ===
+# === TAB 4: What Would Have to Be True? (Night-Store Consolidation) ===
+with tab_whatif:
+    st.subheader("What Would Have to Be True? — Night Store Consolidation (₹25 Fee Counterfactual)")
+    st.warning(
+        "**Assumptions — NOT measured:** `% of orders retained` and `extra rider cost per order` are "
+        "user-supplied assumptions, **not measured from the data**. This dataset contains **no store locations, "
+        "coordinates, or delivery distances**, so it cannot predict how many orders move if stores close. "
+        "Baseline is the 8-week no-waiver counterfactual at ₹25 fee (`4 stores, 100% retention, ₹0 extra rider cost` = exact counterfactual)."
+    )
+
+    wc1, wc2, wc3 = st.columns(3)
+    wi_city = wc1.selectbox("City", options=list(ALL_CITIES), index=2, key="wi_city")
+    wi_stores = wc2.slider("Night-enabled stores (1–4)", min_value=1, max_value=4, value=4, step=1, key="wi_stores")
+    wi_retention = wc3.slider("% of baseline orders retained", min_value=0, max_value=100, value=100, step=1, key="wi_retention")
+    wi_extra_rider = st.slider("Extra rider cost per order (₹)", min_value=0, max_value=50, value=0, step=1, key="wi_extra_rider")
+
+    sc = compute_store_consolidation_scenario(
+        data["counterfactual"], wi_city, wi_stores, wi_retention, wi_extra_rider
+    )
+    min_ret = sc["min_retention_pct_for_be"]
+    if min_ret is None:
+        be_label = "Infeasible"
+        be_delta = "Variable CM ≤ ₹0"
+    elif min_ret > 100.0:
+        be_label = f"{min_ret:.1f}%"
+        be_delta = "Above 100% (cannot BE)"
+    else:
+        be_label = f"{min_ret:.1f}%"
+        be_delta = "Feasible" if wi_retention >= min_ret else f"{min_ret - wi_retention:.1f} pp short"
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric(
+        "Night Margin (8 wks, ₹25)",
+        fmt_inr(sc["night_margin_total"], decimals=0),
+        delta=f"vs 4-store CF: {fmt_inr(sc['night_margin_total'] - sc['cf_total_cm_baseline'], decimals=0)}",
+    )
+    k2.metric("Night Margin / Order", fmt_inr(sc["night_margin_per_order"], decimals=2))
+    k3.metric("Min. % Orders Needed for BE", be_label, delta=be_delta)
+    k4.metric("Orders / Active Store-Night", f"{sc['orders_per_active_store_night']:.2f}")
+
+    st.caption(
+        f"Baseline 4-store no-waiver counterfactual for **{wi_city}**: **{sc['cf_orders_baseline']:,.1f}** orders, "
+        f"**{fmt_inr(sc['cf_total_cm_baseline'], decimals=2)}** night margin, "
+        f"**₹{sc['base_var_cm_per_order']:.2f}** variable CM/order before fixed cost. "
+        f"Active fixed store cost at **{wi_stores}** store(s): **{fmt_inr(sc['fixed_store_cost'], decimals=0)}** (`{wi_stores} × 56 × ₹2,300`)."
+    )
+
+    # Interactive break-even curve
+    ret_grid = list(range(0, 101, 2))
+    curve_cm = [
+        compute_store_consolidation_scenario(data["counterfactual"], wi_city, wi_stores, rp, wi_extra_rider)["night_margin_total"]
+        for rp in ret_grid
+    ]
+    fig_wi = go.Figure()
+    fig_wi.add_trace(go.Scatter(
+        x=ret_grid, y=curve_cm, mode="lines", name="Night Margin (₹)",
+        line=dict(color="#1f4e78", width=3),
+    ))
+    fig_wi.add_hline(y=0, line_dash="dash", line_color="red")
+    fig_wi.add_trace(go.Scatter(
+        x=[wi_retention], y=[sc["night_margin_total"]], mode="markers",
+        marker=dict(size=12, color="#d97706"), name="Your Assumption",
+    ))
+    if min_ret is not None and 0 <= min_ret <= 100:
+        fig_wi.add_vline(
+            x=min_ret, line_dash="dot", line_color="green",
+            annotation_text=f"BE: {min_ret:.1f}%", annotation_position="top left",
+        )
+    fig_wi.update_layout(
+        title=f"{wi_city}: Night Margin vs % Orders Retained ({wi_stores} store(s), +₹{wi_extra_rider}/order rider cost)",
+        xaxis_title="% of Baseline ₹25 Orders Retained (assumption)",
+        yaxis_title="8-Week Night Contribution Margin (₹)",
+        height=380,
+    )
+    st.plotly_chart(fig_wi, width="stretch")
+
+    st.subheader(f"All 4 Cities at {wi_stores} Store(s), {wi_retention}% Retention, +₹{wi_extra_rider}/Order Rider Cost")
+    all_rows = [
+        compute_store_consolidation_scenario(data["counterfactual"], c, wi_stores, wi_retention, wi_extra_rider)
+        for c in ALL_CITIES
+    ]
+    st.dataframe(
+        pd.DataFrame(all_rows)[[
+            "city", "retained_orders", "orders_per_active_store_night", "fixed_store_cost",
+            "night_margin_total", "night_margin_per_order", "min_retention_pct_for_be",
+        ]],
+        width="stretch",
+        hide_index=True,
+    )
+
+# === TAB 5: Data Quality & 12 Qs ===
 with tab_dq:
     st.subheader("M1 — Row-Count Reconciliation Waterfall")
     st.dataframe(data["dq_waterfall"], width="stretch", hide_index=True)

@@ -7,6 +7,7 @@ Honest record of analytical judgment, verification steps, and **only real mistak
 - Key metrics in Phases 1–3 were independently recomputed directly from `data/raw/` in pure `pandas`/`scipy` (`verify_phase1_pandas.py`, `verify_phase2_pandas.py`, `verify_phase3_pandas.py`), and Phase 4 dashboard KPIs were verified against DuckDB SQL across 8 filter combinations (`tests/test_phase4_dashboard.py`, **37/37 tests passing**).
 - **Second AI assistant cross-check:** Key answers, counterfactual logic, statistical interpretations, and CFO memo framing were also independently cross-checked with a second AI assistant during user review.
 - **Ask the Data tab (Bonus Chat):** Added deterministic, zero-API-key query matcher (`dashboard/ask_data.py`, 21 tested intents) mirroring compact bonus Parquets into `dashboard/data/`, verified by `tests/test_ask_data.py` (12 verbatim questions, 21 rephrasings, 12 out-of-scope refusals, live number checks) and headless Streamlit `AppTest`.
+- **What Would Have to Be True? tab:** Added night-store consolidation calculator (`compute_store_consolidation_scenario()` in `dashboard/metrics.py` + tab in `dashboard/app.py`) anchored to exact recovered baseline variable CM (`cf_total_cm + 515,200`) from `counterfactual_no_waiver.parquet` so `(4 stores, 100%, ₹0 extra)` equals the counterfactual to `< ₹0.01`; explicitly notes retention/rider cost are unmeasured assumptions with no store locations/distances in data. Verified by `tests/test_what_if.py`.
 
 ---
 

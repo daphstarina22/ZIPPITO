@@ -256,3 +256,67 @@ def compute_grouped_metrics(
             "refund_rate_gmv_pct": round(100.0 * (-ref) / gmv, 2) if gmv > 0 else 0.0,
         })
     return pd.DataFrame(rows)
+
+
+def compute_store_consolidation_scenario(
+    counterfactual: pd.DataFrame,
+    city: str,
+    n_stores: int,
+    retention_pct: float,
+    extra_rider_cost: float,
+    nights_per_store: int = 56,
+    cost_per_store_night: float = 2300.0,
+    baseline_stores: int = 4,
+) -> dict:
+    """Compute 'What would have to be true?' night-store consolidation scenario.
+
+    Anchored strictly to the existing 8-week no-waiver counterfactual at ₹25 fee
+    (`counterfactual_no_waiver.parquet`). Uses exact recovered baseline variable
+    CM (`cf_total_cm + baseline_fixed_cost`) so that at (4 stores, 100% retention,
+    ₹0 extra rider cost) the output equals `cf_total_cm` to ₹0.00.
+    """
+    if n_stores not in (1, 2, 3, 4):
+        raise ValueError(f"n_stores must be in 1..4, got {n_stores}")
+    row = counterfactual.loc[counterfactual["city"] == city]
+    if len(row) == 0:
+        raise ValueError(f"City not found in counterfactual table: {city}")
+    r = row.iloc[0]
+
+    cf_orders_4 = float(r["cf_orders_no_waiver"])
+    cf_total_cm_4 = float(r["cf_total_cm"])
+    baseline_fixed_cost = baseline_stores * nights_per_store * cost_per_store_night
+    # Recover exact total baseline variable CM (avoids 2-decimal rounding drift in cf_var_cm_per_order)
+    base_var_cm_total = cf_total_cm_4 + baseline_fixed_cost
+    base_var_cm_per_order = base_var_cm_total / cf_orders_4
+
+    retained_orders = cf_orders_4 * (retention_pct / 100.0)
+    adj_var_cm_per_order = base_var_cm_per_order - extra_rider_cost
+    fixed_cost = n_stores * nights_per_store * cost_per_store_night
+    night_margin_total = retained_orders * adj_var_cm_per_order - fixed_cost
+    night_margin_per_order = (night_margin_total / retained_orders) if retained_orders > 0 else None
+    orders_per_active_sn = retained_orders / (n_stores * nights_per_store)
+
+    if adj_var_cm_per_order > 0:
+        min_orders_for_be = fixed_cost / adj_var_cm_per_order
+        min_retention_pct_for_be = 100.0 * min_orders_for_be / cf_orders_4
+    else:
+        min_orders_for_be = None
+        min_retention_pct_for_be = None
+
+    return {
+        "city": city,
+        "n_stores": int(n_stores),
+        "retention_pct": float(retention_pct),
+        "extra_rider_cost": float(extra_rider_cost),
+        "cf_orders_baseline": cf_orders_4,
+        "cf_total_cm_baseline": round(cf_total_cm_4, 2),
+        "retained_orders": round(retained_orders, 1),
+        "base_var_cm_per_order": round(base_var_cm_per_order, 4),
+        "adj_var_cm_per_order": round(adj_var_cm_per_order, 4),
+        "fixed_store_cost": round(fixed_cost, 2),
+        "night_margin_total": round(night_margin_total, 2),
+        "night_margin_per_order": round(night_margin_per_order, 2) if night_margin_per_order is not None else None,
+        "orders_per_active_store_night": round(orders_per_active_sn, 2),
+        "min_orders_for_be": round(min_orders_for_be, 1) if min_orders_for_be is not None else None,
+        "min_retention_pct_for_be": round(min_retention_pct_for_be, 2) if min_retention_pct_for_be is not None else None,
+    }

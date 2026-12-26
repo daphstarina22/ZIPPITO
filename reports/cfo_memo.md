@@ -22,4 +22,4 @@
 - The ₹2.63 lakh figure is a model, not a live test.
 - Only eight weeks of night data exist; seasonality could shift demand.
 - Both experiment arms had night delivery, so we never tested whether nights add daytime habit (the 85.7% repeat rate does not prove incrementality).
-- Cutting stores in Hyderabad or Gurugram may hurt demand through longer delivery distances.
+- Cutting Hyderabad or Gurugram from four to two night stores still requires retaining roughly **85%** and **89%** of orders (at ₹0 extra rider cost) to break even — and over **100%** if distance adds ₹10/order.
