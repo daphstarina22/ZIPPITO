@@ -1,7 +1,8 @@
-"""Zippto Night Owl — Streamlit Dashboard (M1–M7 + Guided Question Tool & What-If).
+"""Zippto Night Owl — Streamlit Dashboard (Day vs Night Theme).
 
-Reads compact processed Parquet files from dashboard/data/ plus reports/cfo_memo.md
-and reports/ai_log.md as single sources of truth. Zero dependency on raw CSVs or DuckDB.
+Cosmetic presentation layer over compact processed Parquet files in dashboard/data/
+plus reports/cfo_memo.md and reports/ai_log.md as single sources of truth.
+Zero dependency on raw CSVs, DuckDB, external images, or extra packages.
 """
 
 from __future__ import annotations
@@ -35,16 +36,57 @@ from metrics import (
 )
 
 # ---------------------------------------------------------------------------
-# Design System — White background, dark navy headings, single steel-blue accent
+# Night Owl Design Tokens — Amber (Day) vs Indigo (Night)
 # ---------------------------------------------------------------------------
-NAVY = "#0F2942"
-ACCENT = "#1D5B9B"
-SLATE = "#475569"
-MUTED_LINE = "#CBD5E1"
-DAY_COLOR = "#1D5B9B"
-NIGHT_COLOR = "#0F2942"
-LOSS_LINE = "#991B1B"
+DAY_AMBER = "#D97706"       # Primary Day series / border
+DAY_BG = "#FFFBEB"          # Warm light Day card background
+DAY_INK = "#451A03"         # High-contrast Day text (AAA)
+DAY_MUTED = "#92400E"
+
+NIGHT_INDIGO = "#4338CA"    # Primary Night series / accent
+NIGHT_DEEP = "#1E1B4B"      # Deep navy-indigo Night card background
+NIGHT_INK = "#F8FAFC"       # Crisp Night text (AAA)
+NIGHT_MUTED = "#C7D2FE"
+
+SLATE_INK = "#0F172A"
+SLATE_SUB = "#475569"
+GRID_COLOR = "#E2E8F0"
+ZERO_LINE = "#64748B"
 FONT_FAMILY = "Inter, Segoe UI, Arial, sans-serif"
+
+# Compact inline SVGs (zero external images, zero animations)
+OWL_SVG = """
+<svg width="34" height="34" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M10 11L14 15.5C15.8 14.5 17.8 14 20 14C22.2 14 24.2 14.5 26 15.5L30 11L29 20.5C29 27 25 32 20 32C15 32 11 27 11 20.5L10 11Z" fill="#312E81" stroke="#C7D2FE" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="15.5" cy="20" r="4.2" fill="#FFFBEB"/>
+  <circle cx="24.5" cy="20" r="4.2" fill="#FFFBEB"/>
+  <circle cx="15.5" cy="20" r="1.9" fill="#0F172A"/>
+  <circle cx="24.5" cy="20" r="1.9" fill="#0F172A"/>
+  <path d="M18.2 23.2L20 26L21.8 23.2H18.2Z" fill="#F59E0B"/>
+</svg>
+"""
+
+SUN_SVG = """
+<svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <circle cx="14" cy="14" r="5.5" fill="#D97706"/>
+  <g stroke="#D97706" stroke-width="2" stroke-linecap="round">
+    <line x1="14" y1="2.5" x2="14" y2="5.5"/>
+    <line x1="14" y1="22.5" x2="14" y2="25.5"/>
+    <line x1="2.5" y1="14" x2="5.5" y2="14"/>
+    <line x1="22.5" y1="14" x2="25.5" y2="14"/>
+    <line x1="5.8" y1="5.8" x2="8" y2="8"/>
+    <line x1="20" y1="20" x2="22.2" y2="22.2"/>
+    <line x1="22.2" y1="5.8" x2="20" y2="8"/>
+    <line x1="8" y1="20" x2="5.8" y2="22.2"/>
+  </g>
+</svg>
+"""
+
+MOON_SVG = """
+<svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <path d="M21.5 17.8A9 9 0 0 1 10.2 6.5a9 9 0 1 0 11.3 11.3Z" fill="#C7D2FE"/>
+</svg>
+"""
 
 st.set_page_config(
     page_title="Zippto Night Owl",
@@ -56,53 +98,110 @@ st.markdown(
     f"""
     <style>
         .block-container {{
-            padding-top: 1.5rem;
+            padding-top: 1.1rem;
             padding-bottom: 2.5rem;
             max-width: 1280px;
         }}
-        h1, h2, h3, h4 {{
-            color: {NAVY};
+        h2, h3, h4 {{
             font-family: {FONT_FAMILY};
-            letter-spacing: -0.015em;
+            letter-spacing: -0.01em;
         }}
-        h1 {{ font-size: 1.9rem; font-weight: 700; margin-bottom: 0.25rem; }}
-        h2 {{ font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; }}
-        h3 {{ font-size: 1.05rem; font-weight: 600; margin-top: 1.15rem; }}
-        .verdict-bar {{
-            background-color: #F5F7FA;
-            border-left: 4px solid {NAVY};
-            padding: 0.7rem 1rem;
-            margin: 0.65rem 0 1.25rem 0;
-            color: {NAVY};
-            font-size: 0.96rem;
+        /* Deep navy night-sky header banner (static stars, no animation) */
+        .night-banner {{
+            background:
+                radial-gradient(1.3px 1.3px at 14% 26%, rgba(255,255,255,0.55) 50%, transparent 100%),
+                radial-gradient(1px 1px at 28% 68%, rgba(199,210,254,0.45) 50%, transparent 100%),
+                radial-gradient(1.4px 1.4px at 56% 22%, rgba(255,255,255,0.5) 50%, transparent 100%),
+                radial-gradient(1px 1px at 74% 62%, rgba(199,210,254,0.4) 50%, transparent 100%),
+                radial-gradient(1.5px 1.5px at 88% 30%, rgba(254,243,199,0.55) 50%, transparent 100%),
+                radial-gradient(1px 1px at 93% 74%, rgba(255,255,255,0.45) 50%, transparent 100%),
+                linear-gradient(135deg, #0B1120 0%, #1E1B4B 60%, #312E81 100%);
+            border-radius: 12px;
+            padding: 1.15rem 1.45rem;
+            margin-bottom: 0.9rem;
+            border: 1px solid #312E81;
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
         }}
+        .banner-title {{
+            color: #F8FAFC;
+            font-size: 1.7rem;
+            font-weight: 700;
+            line-height: 1.15;
+            margin: 0;
+            font-family: {FONT_FAMILY};
+        }}
+        .banner-sub {{
+            color: #C7D2FE;
+            font-size: 0.88rem;
+            margin: 0.25rem 0 0 0;
+        }}
+        /* Side-by-side Day vs Night verdict cards (AAA contrast in light & dark mode) */
+        .verdict-card {{
+            border-radius: 12px;
+            padding: 1.05rem 1.25rem;
+            margin-bottom: 0.75rem;
+            font-family: {FONT_FAMILY};
+        }}
+        .day-card {{
+            background-color: {DAY_BG};
+            border: 1.5px solid #F59E0B;
+            color: {DAY_INK};
+        }}
+        .night-card {{
+            background-color: {NIGHT_DEEP};
+            border: 1.5px solid #4F46E5;
+            color: {NIGHT_INK};
+        }}
+        .card-head {{
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }}
+        .day-card .card-head {{ color: {DAY_MUTED}; }}
+        .night-card .card-head {{ color: {NIGHT_MUTED}; }}
+        .card-value {{
+            font-size: 2rem;
+            font-weight: 800;
+            margin: 0.3rem 0 0.15rem 0;
+            line-height: 1.1;
+        }}
+        .day-card .card-value {{ color: {DAY_INK}; }}
+        .night-card .card-value {{ color: {NIGHT_INK}; }}
+        .card-meta {{
+            font-size: 0.84rem;
+            margin: 0;
+        }}
+        .day-card .card-meta {{ color: {DAY_MUTED}; }}
+        .night-card .card-meta {{ color: {NIGHT_MUTED}; }}
+        /* Clean rounded KPI cards (theme-aware contrast for light & dark mode) */
         div[data-testid="stMetric"] {{
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-top: 3px solid {ACCENT};
-            border-radius: 6px;
-            padding: 0.85rem 0.9rem;
-            min-height: 112px;
+            background-color: var(--secondary-background-color);
+            border: 1px solid rgba(100, 116, 139, 0.28);
+            border-top: 3px solid {NIGHT_INDIGO};
+            border-radius: 10px;
+            padding: 0.8rem 0.9rem;
+            min-height: 108px;
         }}
         div[data-testid="stMetricLabel"] p {{
-            color: {SLATE};
-            font-size: 0.78rem;
-            font-weight: 600;
+            font-size: 0.75rem;
+            font-weight: 700;
             text-transform: uppercase;
-            letter-spacing: 0.03em;
+            letter-spacing: 0.04em;
+            opacity: 0.8;
         }}
         div[data-testid="stMetricValue"] {{
-            color: {NAVY};
-            font-size: 1.45rem;
+            font-size: 1.42rem;
             font-weight: 700;
         }}
-        section[data-testid="stSidebar"] {{
-            background-color: #F5F7FA;
-            border-right: 1px solid #E2E8F0;
-        }}
         button[data-baseweb="tab"] {{
-            padding: 0.5rem 0.75rem;
-            font-size: 0.86rem;
+            padding: 0.5rem 0.7rem;
+            font-size: 0.84rem;
             font-weight: 600;
         }}
     </style>
@@ -111,19 +210,23 @@ st.markdown(
 )
 
 
-def apply_chart_theme(fig: go.Figure, height: int = 360) -> go.Figure:
+def apply_chart_theme(fig: go.Figure, height: int = 355) -> go.Figure:
+    """Uniform white card canvas so charts stay crisp in both light and dark mode."""
     fig.update_layout(
-        font=dict(family=FONT_FAMILY, color=NAVY, size=12),
-        title_font=dict(family=FONT_FAMILY, color=NAVY, size=14),
+        font=dict(family=FONT_FAMILY, color=SLATE_INK, size=12),
+        title_font=dict(family=FONT_FAMILY, color=SLATE_INK, size=13.5),
         plot_bgcolor="#FFFFFF",
         paper_bgcolor="#FFFFFF",
         height=height,
-        margin=dict(l=48, r=24, t=48, b=48),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0, title_text=""),
-        coloraxis_colorbar=dict(title="CM / Order (₹)"),
+        margin=dict(l=48, r=20, t=48, b=46),
+        legend=dict(
+            orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0,
+            title_text="", font=dict(color=SLATE_INK, size=11),
+        ),
+        coloraxis_colorbar=dict(title="CM / Ord (₹)", tickfont=dict(color=SLATE_INK)),
     )
-    fig.update_xaxes(showgrid=False, linecolor=MUTED_LINE, tickfont=dict(color=SLATE))
-    fig.update_yaxes(showgrid=True, gridcolor="#EEF2F6", linecolor=MUTED_LINE, tickfont=dict(color=SLATE))
+    fig.update_xaxes(showgrid=False, linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=SLATE_INK))
+    fig.update_yaxes(showgrid=True, gridcolor="#F1F5F9", linecolor=GRID_COLOR, tickfont=dict(color=SLATE_SUB), title_font=dict(color=SLATE_INK))
     return fig
 
 
@@ -137,7 +240,7 @@ def sanitize_markdown_for_app(md_text: str) -> str:
     return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", _repl, md_text)
 
 
-# Display-only column renaming & formatting (zero mutation of underlying data)
+# Display-only column labels & formatting (zero mutation of underlying data)
 COL_LABELS: dict[str, str] = {
     "city": "City",
     "store_id": "Store",
@@ -258,6 +361,11 @@ INR_COLS = {
     "cm_headline_total", "cm_sens22_per_ord", "cm_sens100_per_ord",
     "total_cm_diff_per_user", "pre_day_gmv_per_user", "post_day_gmv_per_user", "delta_day_gmv",
 }
+BIG_INR_COLS = {
+    "gmv", "var_cm", "night_store_cost", "total_cm", "fixed_store_cost",
+    "night_margin_total", "actual_total_cm", "cf_total_cm", "waiver_removal_gain_inr",
+    "cf_total_cm_sens_22", "cm_headline_total",
+}
 PCT_COLS = {
     "repeat_rate_pct", "on_time_pct", "refund_rate_gmv_pct", "min_retention_pct_for_be",
     "pct_of_actual_loss_caused_by_waiver", "lift_pct", "pct_within_cell",
@@ -265,8 +373,8 @@ PCT_COLS = {
 INT_COLS = {"orders", "retained_orders", "row_count", "rows_removed", "rows_affected", "actual_orders", "users"}
 
 
-def show_table(df: pd.DataFrame) -> None:
-    """Render DataFrame with readable business column names, ₹ separators, and %."""
+def show_table(df: pd.DataFrame, tint_band: bool = False) -> None:
+    """Render DataFrame with readable business labels, ₹ separators, and % formats."""
     if df is None or len(df) == 0:
         st.dataframe(df, width="stretch", hide_index=True)
         return
@@ -276,13 +384,9 @@ def show_table(df: pd.DataFrame) -> None:
         if c in INT_COLS and pd.api.types.is_numeric_dtype(disp[c]):
             disp[c] = disp[c].apply(lambda v: "—" if pd.isna(v) else f"{int(round(float(v))):,}")
         elif c in INR_COLS and pd.api.types.is_numeric_dtype(disp[c]):
-            is_big = c in {
-                "gmv", "var_cm", "night_store_cost", "total_cm", "fixed_store_cost",
-                "night_margin_total", "actual_total_cm", "cf_total_cm", "waiver_removal_gain_inr",
-                "cf_total_cm_sens_22", "cm_headline_total",
-            }
+            big = c in BIG_INR_COLS
             disp[c] = disp[c].apply(
-                lambda v, big=is_big: "—" if pd.isna(v) else (f"₹{float(v):,.0f}" if big else f"₹{float(v):,.2f}")
+                lambda v, b=big: "—" if pd.isna(v) else (f"₹{float(v):,.0f}" if b else f"₹{float(v):,.2f}")
             )
         elif c in PCT_COLS and pd.api.types.is_numeric_dtype(disp[c]):
             disp[c] = disp[c].apply(lambda v: "—" if pd.isna(v) else f"{float(v):.2f}%")
@@ -292,7 +396,15 @@ def show_table(df: pd.DataFrame) -> None:
             disp[c] = disp[c].apply(lambda v: "—" if pd.isna(v) else (f"{float(v):,.4f}" if abs(float(v)) < 10 and not float(v).is_integer() else f"{float(v):,.2f}"))
         rename_map[c] = COL_LABELS.get(c, c.replace("_", " ").title())
     disp = disp.rename(columns=rename_map)
-    st.dataframe(disp, width="stretch", hide_index=True)
+
+    if tint_band and "Hour Band" in disp.columns:
+        def _tint(row):
+            if "Night" in str(row["Hour Band"]):
+                return ["background-color: #EEF2FF; color: #1E1B4B;"] * len(row)
+            return ["background-color: #FFFBEB; color: #451A03;"] * len(row)
+        st.dataframe(disp.style.apply(_tint, axis=1), width="stretch", hide_index=True)
+    else:
+        st.dataframe(disp, width="stretch", hide_index=True)
 
 
 MARGIN_LABELS = {
@@ -307,10 +419,10 @@ def get_data() -> dict[str, pd.DataFrame]:
     return load_dashboard_bundle()
 
 
-def fmt_inr(val: float | None, decimals: int = 0) -> str:
+def fmt_inr(val: float | None, decimals: int = 0, show_plus: bool = False) -> str:
     if val is None or pd.isna(val):
         return "—"
-    sign = "−" if val < 0 else ""
+    sign = "−" if val < 0 else ("+" if (show_plus and val > 0) else "")
     av = abs(val)
     if av >= 1e7:
         return f"{sign}₹{av / 1e7:,.2f} Cr"
@@ -330,39 +442,30 @@ orders_df = data["orders"]
 cal_df = data["store_night_calendar"]
 
 # ---------------------------------------------------------------------------
-# Sidebar Filters (compact; same logic and defaults)
+# Compact Sidebar Filters (All selected by default; identical filter logic)
 # ---------------------------------------------------------------------------
-st.sidebar.markdown(f"### Filters")
-st.sidebar.caption("Leave all options selected for All. Adjust any filter to slice live KPIs.")
+st.sidebar.markdown("### Filters")
+st.sidebar.caption("All options selected by default. Adjust to slice KPIs and charts.")
 
-selected_cities = st.sidebar.multiselect(
-    "City",
-    options=list(ALL_CITIES),
-    default=list(ALL_CITIES),
-    placeholder="All cities (none selected)",
-)
-
+selected_cities = st.sidebar.multiselect("City", options=list(ALL_CITIES), default=list(ALL_CITIES))
 selected_hour_bands = st.sidebar.multiselect(
     "Hour Band (IST)",
     options=list(ALL_HOUR_BANDS),
     default=list(ALL_HOUR_BANDS),
     help="04:00–06:00 IST has 0 delivered orders (stores closed).",
 )
-
 selected_weeks = st.sidebar.multiselect(
     "Week (W1–W8 pre · W9–W16 post)",
     options=list(ALL_WEEKS),
     default=list(range(9, 17)),
     format_func=lambda w: f"W{w} ({'Pre' if w < 9 else 'Post'})",
 )
-
 selected_exp_groups = st.sidebar.multiselect(
     "Experiment Group",
     options=list(ALL_EXP_GROUPS),
     default=list(ALL_EXP_GROUPS),
     format_func=lambda g: "Free Delivery" if g == "free_delivery" else "Control",
 )
-
 margin_mode = st.sidebar.radio(
     "Margin Basis",
     options=list(MARGIN_LABELS.keys()),
@@ -378,36 +481,100 @@ with st.sidebar.expander("Night Store Cost Rules"):
         - **Single experiment group or partial night hours:** pro-rata share (`₹2,300 / store-night orders`). Accounting allocation, not a causal saving.
         """
     )
-
-st.sidebar.caption("Source: compact Parquet bundle (`dashboard/data/`). No raw CSVs.")
+st.sidebar.caption("Source: compact Parquet (`dashboard/data/`). No raw CSVs.")
 
 # ---------------------------------------------------------------------------
-# Header, Period Line & Dynamic Verdict Line
+# Deep Navy Night-Sky Banner + Small Owl Mark
 # ---------------------------------------------------------------------------
-headline_day_po = float(
-    compute_hour_band_city_ue(orders_df, cal_df, margin_mode="headline")
-    .query("hour_band != '00:00-04:00 (Night)'")
-    .pipe(lambda d: d["total_cm"].sum() / d["orders"].sum())
-)
-headline_night_po = float(
-    compute_hour_band_city_ue(orders_df, cal_df, margin_mode="headline")
-    .query("hour_band == '00:00-04:00 (Night)'")
-    .pipe(lambda d: d["total_cm"].sum() / d["orders"].sum())
-)
-
-st.title("Zippto Night Owl")
-st.caption(
-    "Data period: 3 Aug – 22 Nov 2026 (16 weeks, IST) · Night launch: 28 Sep 2026 (W9) · Cleaned delivered orders"
-)
 st.markdown(
-    f'<div class="verdict-bar"><strong>Verdict:</strong> Day delivery is margin-positive '
-    f'(<strong>+{fmt_inr(headline_day_po, 2)}/order</strong>); night delivery is margin-negative '
-    f'(<strong>{fmt_inr(headline_night_po, 2)}/order</strong>) under the headline cost sheet formula.</div>',
+    f"""
+    <div class="night-banner">
+        {OWL_SVG}
+        <div>
+            <p class="banner-title">Zippto Night Owl</p>
+            <p class="banner-sub">Day vs Night Unit Economics &amp; Fee-Waiver Experiment · 3 Aug – 22 Nov 2026 (16 weeks, IST) · Night launch: 28 Sep 2026 (W9)</p>
+        </div>
+    </div>
+    """,
     unsafe_allow_html=True,
 )
 
 # ---------------------------------------------------------------------------
-# Six Equal KPI Cards (filtered)
+# Side-by-Side Day (Amber/Sun) vs Night (Indigo/Moon) Verdict Cards
+# ---------------------------------------------------------------------------
+ue_headline = compute_hour_band_city_ue(orders_df, cal_df, margin_mode="headline")
+day_ue = ue_headline[ue_headline["hour_band"] != "00:00-04:00 (Night)"]
+night_ue = ue_headline[ue_headline["hour_band"] == "00:00-04:00 (Night)"]
+day_orders_tot = int(day_ue["orders"].sum())
+day_cm_tot = float(day_ue["total_cm"].sum())
+day_cm_po = day_cm_tot / day_orders_tot
+night_orders_tot = int(night_ue["orders"].sum())
+night_cm_tot = float(night_ue["total_cm"].sum())
+night_cm_po = night_cm_tot / night_orders_tot
+
+vc1, vc2 = st.columns(2)
+with vc1:
+    st.markdown(
+        f"""
+        <div class="verdict-card day-card">
+            <div class="card-head">{SUN_SVG}<span>Day · 06:00–24:00 IST · Since launch, all cities</span></div>
+            <div class="card-value">{fmt_inr(day_cm_po, 2, show_plus=True)} per order</div>
+            <p class="card-meta">Margin-positive · {day_orders_tot:,} orders · Total CM {fmt_inr(day_cm_tot, 0, show_plus=True)} (headline)</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with vc2:
+    st.markdown(
+        f"""
+        <div class="verdict-card night-card">
+            <div class="card-head">{MOON_SVG}<span>Night · 00:00–04:00 IST · Since launch, all cities</span></div>
+            <div class="card-value">{fmt_inr(night_cm_po, 2, show_plus=True)} per order</div>
+            <p class="card-meta">Margin-negative · {night_orders_tot:,} orders · Total CM {fmt_inr(night_cm_tot, 0, show_plus=True)} (headline)</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# ---------------------------------------------------------------------------
+# 24-Hour Strip — Orders by Hour (IST), 00:00–04:00 shaded as Night
+# ---------------------------------------------------------------------------
+post_orders = orders_df[orders_df["is_post_launch"]]
+hr_counts = (
+    pd.DataFrame({"hour_ist": list(range(24))})
+    .merge(post_orders.groupby("hour_ist", as_index=False).size().rename(columns={"size": "orders"}), on="hour_ist", how="left")
+)
+hr_counts["orders"] = hr_counts["orders"].fillna(0).astype(int)
+hr_counts["band"] = hr_counts["hour_ist"].apply(lambda h: "Night" if h < 4 else ("Closed" if h < 6 else "Day"))
+
+fig_24 = go.Figure()
+for band_name, color in [("Night", NIGHT_INDIGO), ("Day", DAY_AMBER)]:
+    sub = hr_counts[hr_counts["band"] == band_name]
+    fig_24.add_trace(go.Bar(
+        x=sub["hour_ist"], y=sub["orders"], name=band_name,
+        marker_color=color,
+        hovertemplate="Hour %{x:02d}:00 IST<br>Orders: %{y:,}<extra>" + band_name + "</extra>",
+    ))
+fig_24.add_vrect(
+    x0=-0.5, x1=3.5, fillcolor=NIGHT_INDIGO, opacity=0.11, layer="below", line_width=0,
+    annotation_text="Night (00:00–04:00)", annotation_position="top left",
+    annotation_font=dict(color=NIGHT_DEEP, size=10.5),
+)
+fig_24.add_annotation(
+    x=4.5, y=max(hr_counts["orders"].max() * 0.14, 400), text="Closed",
+    showarrow=False, font=dict(color=SLATE_SUB, size=10),
+)
+fig_24.update_layout(
+    title="24-Hour Order Distribution — Since Launch, All Cities (IST)",
+    xaxis_title="Hour of Day (IST)",
+    yaxis_title="Delivered Orders (count)",
+    barmode="overlay",
+)
+fig_24.update_xaxes(tickmode="linear", tick0=0, dtick=1, range=[-0.6, 23.6])
+st.plotly_chart(apply_chart_theme(fig_24, height=235), width="stretch")
+
+# ---------------------------------------------------------------------------
+# Six Clean Rounded KPI Cards (Filtered)
 # ---------------------------------------------------------------------------
 filtered = filter_orders(orders_df, selected_cities, selected_hour_bands, selected_weeks, selected_exp_groups)
 kpis = compute_kpis(
@@ -443,7 +610,7 @@ st.caption(
 st.write("")
 
 # ---------------------------------------------------------------------------
-# Tabs (short labels fitting laptop viewport, retaining M1–M7)
+# Tabs (short names with M1–M7 labels)
 # ---------------------------------------------------------------------------
 tab_memo, tab_overview, tab_drill, tab_exp, tab_whatif, tab_dq, tab_ai, tab_ask = st.tabs([
     "M6 Memo",
@@ -488,7 +655,7 @@ with tab_overview:
             wk_grp, x="week_num", y="orders", color="Band",
             barmode="stack", title="Delivered Orders by Week",
             labels={"week_num": "Week Number", "orders": "Delivered Orders (count)"},
-            color_discrete_map={"Night": NIGHT_COLOR, "Day": DAY_COLOR},
+            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
         )
         fig_wk.update_xaxes(dtick=1)
         col_l.plotly_chart(apply_chart_theme(fig_wk), width="stretch")
@@ -507,11 +674,11 @@ with tab_overview:
         wk_cm_df = pd.DataFrame(wk_cm_rows)
         fig_cm = px.line(
             wk_cm_df, x="week_num", y="margin_per_order", color="Band",
-            markers=True, title=f"Contribution Margin per Order by Week ({MARGIN_LABELS[margin_mode].split(' (')[0]})",
+            markers=True, title=f"Margin / Order by Week ({MARGIN_LABELS[margin_mode].split(' (')[0]})",
             labels={"week_num": "Week Number", "margin_per_order": "Contribution Margin / Order (₹)"},
-            color_discrete_map={"Night": NIGHT_COLOR, "Day": DAY_COLOR},
+            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
         )
-        fig_cm.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+        fig_cm.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
         fig_cm.update_xaxes(dtick=1)
         col_r.plotly_chart(apply_chart_theme(fig_cm), width="stretch")
 
@@ -536,13 +703,13 @@ with tab_overview:
             orientation="v", measure=measures, x=x_vals, y=y_vals,
             text=[f"₹{v:+.2f}" if m == "relative" else f"₹{v:.2f}" for v, m in zip(y_vals, measures)],
             textposition="outside",
-            increasing=dict(marker=dict(color=ACCENT)),
-            decreasing=dict(marker=dict(color=NIGHT_COLOR)),
-            totals=dict(marker=dict(color="#475569")),
-            connector=dict(line=dict(color=MUTED_LINE, width=1)),
+            increasing=dict(marker=dict(color=DAY_AMBER)),
+            decreasing=dict(marker=dict(color=NIGHT_INDIGO)),
+            totals=dict(marker=dict(color=NIGHT_DEEP)),
+            connector=dict(line=dict(color=GRID_COLOR, width=1)),
         ))
         fig_wf.update_layout(title="Per-Order Contribution Margin Waterfall (₹)", yaxis_title="₹ per Order", showlegend=False)
-        st.plotly_chart(apply_chart_theme(fig_wf, height=390), width="stretch")
+        st.plotly_chart(apply_chart_theme(fig_wf, height=385), width="stretch")
 
     st.divider()
     st.subheader("M2 — Unit Economics: Hour Band × City (Post-Launch W9–W16)")
@@ -562,10 +729,10 @@ with tab_overview:
     else:
         st.success(f"**Is night delivery margin-positive? Yes.** Overall night CM = **{fmt_inr(n_cm_po, 2)}/order**.")
     st.caption(
-        "Full post-launch W9–W16 bridge per order: GMV − discount → 22% goods margin + delivery fee = net revenue − rider cost − ₹7 packaging − ₹2,300/store-night store cost = CM/order. "
-        "Always spans all cities and both experiment groups for exact fixed store cost; responds to the Margin Basis selector."
+        "Amber rows = Day bands; Indigo rows = Night band (00:00–04:00 IST). "
+        "Bridge: GMV − discount → 22% goods margin + delivery fee = net revenue − rider cost − ₹7 packaging − ₹2,300/store-night store cost = CM/order."
     )
-    show_table(m2_tbl)
+    show_table(m2_tbl, tint_band=True)
 
 # === TAB 3: M5 Drill-Down (City → Store → Hour) ===
 with tab_drill:
@@ -579,13 +746,13 @@ with tab_drill:
         fig_c = px.bar(
             city_summary.sort_values("margin_per_order"),
             x="city", y="margin_per_order", color="margin_per_order",
-            color_continuous_scale=[[0.0, "#B91C1C"], [0.5, "#E2E8F0"], [1.0, ACCENT]],
+            color_continuous_scale=[[0.0, NIGHT_INDIGO], [0.5, "#E2E8F0"], [1.0, DAY_AMBER]],
             color_continuous_midpoint=0,
             title="Step 1 — City Contribution Margin per Order (₹)",
             labels={"city": "City", "margin_per_order": "Margin / Order (₹)"},
             text_auto=".2f",
         )
-        fig_c.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+        fig_c.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
         st.plotly_chart(apply_chart_theme(fig_c, height=330), width="stretch")
 
         drill_city = st.selectbox("Select City to inspect Stores", options=sorted(filtered["city"].unique()))
@@ -597,15 +764,14 @@ with tab_drill:
         fig_s = px.bar(
             store_summary.sort_values("margin_per_order"),
             x="store_id", y="margin_per_order", color="margin_per_order",
-            color_continuous_scale=[[0.0, "#B91C1C"], [0.5, "#E2E8F0"], [1.0, ACCENT]],
+            color_continuous_scale=[[0.0, NIGHT_INDIGO], [0.5, "#E2E8F0"], [1.0, DAY_AMBER]],
             color_continuous_midpoint=0,
             title=f"Step 2 — Stores in {drill_city}: Margin per Order (₹)",
             labels={"store_id": "Store ID", "margin_per_order": "Margin / Order (₹)"},
             text_auto=".2f",
         )
-        fig_s.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+        fig_s.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
         col_s1.plotly_chart(apply_chart_theme(fig_s, height=330), width="stretch")
-        col_s2.write("")
         with col_s2:
             show_table(store_summary[["store_id", "orders", "aov", "margin_per_order", "on_time_pct"]])
 
@@ -615,13 +781,13 @@ with tab_drill:
         hour_summary = compute_grouped_metrics(
             f_store, cal_df, "hour_ist", [drill_city], selected_hour_bands, selected_weeks, selected_exp_groups, margin_mode=margin_mode
         )
+        hour_summary["Band"] = hour_summary["hour_ist"].apply(lambda h: "Night" if h < 4 else "Day")
         col_h1, col_h2 = st.columns([3, 2])
         fig_h = px.bar(
-            hour_summary, x="hour_ist", y="orders", color="margin_per_order",
-            color_continuous_scale=[[0.0, "#B91C1C"], [0.5, "#E2E8F0"], [1.0, ACCENT]],
-            color_continuous_midpoint=0,
-            title=f"Step 3 — Hourly Orders & Margin at {drill_store} (IST)",
-            labels={"hour_ist": "Hour of Day (IST)", "orders": "Delivered Orders (count)", "margin_per_order": "Margin / Order (₹)"},
+            hour_summary, x="hour_ist", y="orders", color="Band",
+            color_discrete_map={"Day": DAY_AMBER, "Night": NIGHT_INDIGO},
+            title=f"Step 3 — Hourly Orders at {drill_store} (IST)",
+            labels={"hour_ist": "Hour of Day (IST)", "orders": "Delivered Orders (count)"},
         )
         fig_h.update_xaxes(dtick=1)
         col_h1.plotly_chart(apply_chart_theme(fig_h, height=330), width="stretch")
@@ -656,11 +822,11 @@ with tab_exp:
             arrayminus=wk_exp["night_lift_pct"] - ci_lo_pct,
         ),
         mode="lines+markers+text", text=[f"{v:+.1f}%" for v in wk_exp["night_lift_pct"]],
-        textposition="top center", name="Lift % (95% CI)",
-        line=dict(color=ACCENT, width=2.5),
-        marker=dict(color=NAVY, size=7),
+        textposition="top center", name="Night Lift % (95% CI)",
+        line=dict(color=NIGHT_INDIGO, width=2.5),
+        marker=dict(color=NIGHT_DEEP, size=7),
     ))
-    fig_nov.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+    fig_nov.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
     fig_nov.update_layout(
         title="Weekly Novelty-Effect Check (W9–W16)",
         xaxis_title="Week Number", yaxis_title="Lift vs Control (%)",
@@ -681,10 +847,10 @@ with tab_exp:
         cf_plot, x="city", y="cm_per_order", color="Scenario", barmode="group",
         title="Night CM / Order: Actual vs No-Waiver Model (₹25)",
         labels={"city": "City", "cm_per_order": "Contribution Margin / Order (₹)"},
-        color_discrete_map={"Actual (50% waived)": NIGHT_COLOR, "No-Waiver Model (₹25)": ACCENT},
+        color_discrete_map={"Actual (50% waived)": NIGHT_INDIGO, "No-Waiver Model (₹25)": DAY_AMBER},
         text_auto=".2f",
     )
-    fig_cf.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+    fig_cf.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
     col_e2.plotly_chart(apply_chart_theme(fig_cf), width="stretch")
 
     st.subheader("Core Effects: Conversion, Frequency, AOV & Margin (95% CIs & p-values)")
@@ -772,16 +938,17 @@ with tab_whatif:
     fig_wi = go.Figure()
     fig_wi.add_trace(go.Scatter(
         x=ret_grid, y=curve_cm, mode="lines", name="Night Margin (₹)",
-        line=dict(color=ACCENT, width=2.5),
+        line=dict(color=NIGHT_INDIGO, width=2.5),
     ))
-    fig_wi.add_hline(y=0, line_dash="dash", line_color=LOSS_LINE, line_width=1.2)
+    fig_wi.add_hline(y=0, line_dash="dash", line_color=ZERO_LINE, line_width=1.2)
     fig_wi.add_trace(go.Scatter(
         x=[wi_retention], y=[sc["night_margin_total"]], mode="markers",
-        marker=dict(size=11, color=NAVY), name="Selected Assumption",
+        marker=dict(size=12, color=DAY_AMBER, line=dict(color=NIGHT_DEEP, width=1.5)),
+        name="Selected Assumption",
     ))
     if min_ret is not None and 0 <= min_ret <= 100:
         fig_wi.add_vline(
-            x=min_ret, line_dash="dot", line_color=SLATE,
+            x=min_ret, line_dash="dot", line_color=SLATE_SUB,
             annotation_text=f"BE: {min_ret:.1f}%", annotation_position="top left",
         )
     fig_wi.update_layout(
