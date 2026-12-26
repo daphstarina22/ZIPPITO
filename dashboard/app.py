@@ -242,6 +242,16 @@ COL_LABELS: dict[str, str] = {
     "with_waiver_4wk": "With-Waiver 4-Wk Orders",
     "no_waiver_ord_per_sn": "No-Waiver Ord / Store-Night",
     "with_waiver_ord_per_sn": "With-Waiver Ord / Store-Night",
+    "scenario": "Scenario",
+    "close_at": "Close At (IST)",
+    "dropped_hours": "Dropped Hours",
+    "orders_lost": "Orders Lost",
+    "pct_of_night_orders_lost": "% Night Ord Lost",
+    "margin_lost_before_store_cost": "Margin Lost Pre-Store (₹)",
+    "var_cm_per_lost_order": "Var. CM / Lost Ord (₹)",
+    "store_nights": "Store-Nights",
+    "store_cost_saving_per_sn_be": "Save / Store-Night for BE (₹)",
+    "pct_of_2300_store_cost": "% of ₹2,300 Cost",
 }
 
 INR_COLS = {
@@ -256,17 +266,19 @@ INR_COLS = {
     "pkg_per_ord", "store_cost_per_ord", "cm_pre_store_per_ord", "cm_headline_per_ord",
     "cm_headline_total", "cm_sens22_per_ord", "cm_sens100_per_ord",
     "total_cm_diff_per_user", "pre_day_gmv_per_user", "post_day_gmv_per_user", "delta_day_gmv",
+    "margin_lost_before_store_cost", "var_cm_per_lost_order", "store_cost_saving_per_sn_be",
 }
 BIG_INR_COLS = {
     "gmv", "var_cm", "night_store_cost", "total_cm", "fixed_store_cost",
     "night_margin_total", "actual_total_cm", "cf_total_cm", "waiver_removal_gain_inr",
-    "cf_total_cm_sens_22", "cm_headline_total",
+    "cf_total_cm_sens_22", "cm_headline_total", "margin_lost_before_store_cost",
 }
 PCT_COLS = {
     "repeat_rate_pct", "on_time_pct", "refund_rate_gmv_pct", "min_retention_pct_for_be",
     "pct_of_actual_loss_caused_by_waiver", "lift_pct", "pct_within_cell",
+    "pct_of_night_orders_lost", "pct_of_2300_store_cost",
 }
-INT_COLS = {"orders", "retained_orders", "row_count", "rows_removed", "rows_affected", "actual_orders", "users"}
+INT_COLS = {"orders", "retained_orders", "row_count", "rows_removed", "rows_affected", "actual_orders", "users", "store_nights"}
 
 
 def show_table(df: pd.DataFrame, tint_band: bool = False) -> None:
@@ -863,6 +875,52 @@ with tab_whatif:
         "city", "retained_orders", "orders_per_active_store_night", "fixed_store_cost",
         "night_margin_total", "night_margin_per_order", "min_retention_pct_for_be",
     ]])
+
+    st.divider()
+    st.subheader("Should Night Delivery Close Earlier? (01:00, 02:00, or 03:00 IST)")
+    st.warning(
+        "**Data limitation & assumption:** Store-cost savings from shorter night hours are **not** in the data "
+        "(`₹2,300` is a flat store-night cost). This analysis assumes orders in dropped hours are **lost** "
+        "(not shifted earlier) and all earlier/daytime orders are **unaffected**."
+    )
+    if "bonus_early_close" in data:
+        ec_df = data["bonus_early_close"]
+        ec_scen = st.radio(
+            "Fee scenario",
+            options=["No-Waiver ₹25 Model", "Current Fees (blended)"],
+            horizontal=True,
+            key="ec_scenario",
+        )
+        ec_sub = ec_df[ec_df["scenario"] == ec_scen].copy()
+        ec_all = ec_sub[ec_sub["city"] == "ALL CITIES"].set_index("close_at")
+        e1, e2, e3 = st.columns(3)
+        for col_obj, hr_lbl in [(e1, "03:00"), (e2, "02:00"), (e3, "01:00")]:
+            r = ec_all.loc[hr_lbl]
+            col_obj.metric(
+                f"Close at {hr_lbl} (drop {r['dropped_hours']})",
+                f"₹{float(r['store_cost_saving_per_sn_be']):,.2f} / SN",
+                delta=f"{float(r['pct_of_2300_store_cost']):.1f}% of ₹2,300 · {float(r['orders_lost']):,.0f} ord lost",
+            )
+        fig_ec = px.bar(
+            ec_sub[ec_sub["city"] != "ALL CITIES"],
+            x="city", y="store_cost_saving_per_sn_be", color="close_at", barmode="group",
+            title=f"Store-Cost Saving Needed per Store-Night to Break Even ({ec_scen})",
+            labels={"city": "City", "store_cost_saving_per_sn_be": "Min. Saving / Store-Night (₹)", "close_at": "Close At"},
+            color_discrete_map={"03:00": NIGHT_TEAL, "02:00": DAY_CORAL, "01:00": NAVY},
+            text_auto=".0f",
+        )
+        st.plotly_chart(apply_chart_theme(fig_ec, height=340), width="stretch")
+        show_table(ec_sub[[
+            "close_at", "dropped_hours", "city", "orders_lost", "pct_of_night_orders_lost",
+            "margin_lost_before_store_cost", "var_cm_per_lost_order", "store_nights",
+            "store_cost_saving_per_sn_be", "pct_of_2300_store_cost",
+        ]])
+        st.caption(
+            "Every night hour (00:00–03:00) earns positive variable margin before fixed store cost. "
+            "Closing earlier breaks even only if shorter hours save at least the ₹/store-night shown above."
+        )
+    else:
+        st.info("Run `python src/early_close_analysis.py` to generate early-close data.")
 
 # === TAB 6: M1 Data Quality & M3 12 Questions ===
 with tab_dq:

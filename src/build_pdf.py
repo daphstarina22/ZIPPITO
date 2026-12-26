@@ -382,6 +382,7 @@ def build_pdf() -> None:
         ("M3 — The 12 Business Questions & SQL", "questions_answers.md"),
         ("M4 — Experiment Report", "experiment_report.md"),
         ("Bonus — Day Ordering & 4-Week Night Forecast", "bonus_report.md"),
+        ("Bonus 3 — Should Night Delivery Close Earlier?", "early_close_report.md"),
         ("M7 — AI Judgment Log", "ai_log.md"),
     ]
     sections_html = [f'<section class="memo">\n{memo_html}\n</section>']

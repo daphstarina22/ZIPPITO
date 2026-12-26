@@ -45,6 +45,7 @@ def load_dashboard_bundle(data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
         ("bonus_day_behavior", "bonus_day_behavior.parquet"),
         ("bonus_night_forecast", "bonus_night_forecast.parquet"),
         ("bonus_forecast_backtest", "bonus_forecast_backtest.parquet"),
+        ("bonus_early_close", "bonus_early_close.parquet"),
     ]:
         p = data_dir / fname
         if p.exists():
