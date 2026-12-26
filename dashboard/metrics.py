@@ -40,6 +40,8 @@ def load_dashboard_bundle(data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
         "questions": pd.read_parquet(data_dir / "questions_answers.parquet"),
     }
     for key, fname in [
+        ("exp_balance", "exp_balance_tests.parquet"),
+        ("exp_compliance", "exp_compliance.parquet"),
         ("bonus_day_behavior", "bonus_day_behavior.parquet"),
         ("bonus_night_forecast", "bonus_night_forecast.parquet"),
         ("bonus_forecast_backtest", "bonus_forecast_backtest.parquet"),
@@ -256,6 +258,64 @@ def compute_grouped_metrics(
             "refund_rate_gmv_pct": round(100.0 * (-ref) / gmv, 2) if gmv > 0 else 0.0,
         })
     return pd.DataFrame(rows)
+
+
+def compute_hour_band_city_ue(
+    orders: pd.DataFrame,
+    calendar: pd.DataFrame,
+    margin_mode: str = "headline",
+) -> pd.DataFrame:
+    """Post-launch (W9–W16) M2 Unit Economics table by hour band x city.
+
+    Shows the full bridge per order:
+      GMV -> discount -> 22% goods margin -> delivery fee -> net revenue
+      -> rider cost -> packaging -> night store cost -> contribution margin.
+    Matches SQL table `ue_by_hour_band_city` to the paisa under headline mode.
+    """
+    post = orders[orders["is_post_launch"]].copy()
+    margin_col = MARGIN_COL_MAP[margin_mode]
+    band_order = {
+        "00:00-04:00 (Night)": 1,
+        "04:00-06:00 (Early AM)": 2,
+        "06:00-22:00 (Daytime)": 3,
+        "22:00-24:00 (Late PM)": 4,
+    }
+    city_sc = calendar.groupby("city")["store_night_cost_inr"].sum().to_dict()
+
+    rows = []
+    for (hb, city), g in post.groupby(["hour_band", "city"], sort=True):
+        n = int(len(g))
+        gmv = float(g["gmv"].sum())
+        disc = float(g["discount"].sum())
+        gm22 = float((g["gmv"] - g["discount"]).sum() * 0.22)
+        fee = float(g["delivery_fee"].sum())
+        net_rev = gm22 + fee
+        ref_gmv = float(g["refund_gmv"].sum())
+        rider = float(g["rider_cost"].sum())
+        pkg = float(g["packaging_cost"].sum())
+        sc = float(city_sc.get(city, 0.0)) if hb == "00:00-04:00 (Night)" else 0.0
+        var_cm = float(g[margin_col].sum())
+        cm = var_cm - sc
+        cm_po = cm / n
+        rows.append({
+            "hour_band_order": band_order.get(hb, 99),
+            "hour_band": hb,
+            "city": city,
+            "orders": n,
+            "gmv_per_order": round(gmv / n, 2),
+            "discount_per_order": round(disc / n, 2),
+            "goods_margin_22_per_order": round(gm22 / n, 2),
+            "delivery_fee_per_order": round(fee / n, 2),
+            "net_revenue_per_order": round((net_rev + (0.22 * ref_gmv if margin_mode == "sens_22" else (ref_gmv if margin_mode == "sens_100" else 0.0))) / n, 2),
+            "rider_cost_per_order": round(rider / n, 2),
+            "packaging_cost_per_order": round(pkg / n, 2),
+            "store_cost_per_order": round(sc / n, 2),
+            "cm_per_order": round(cm_po, 2),
+            "total_cm": round(cm, 2),
+            "margin_positive": "Yes" if cm_po > 0 else "No",
+        })
+    df = pd.DataFrame(rows).sort_values(["hour_band_order", "city"]).drop(columns=["hour_band_order"]).reset_index(drop=True)
+    return df
 
 
 def compute_store_consolidation_scenario(

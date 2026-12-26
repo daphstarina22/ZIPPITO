@@ -182,3 +182,34 @@ def test_parquet_bundle_is_compact():
 def test_phase3_robustness_table_exists(con):
     cnt = con.execute("SELECT COUNT(*) FROM exp_robustness_checks").fetchone()[0]
     assert cnt == 8
+
+
+def test_m2_hour_band_city_matches_sql(bundle, con):
+    from dashboard.metrics import compute_hour_band_city_ue
+
+    py_df = compute_hour_band_city_ue(bundle["orders"], bundle["store_night_calendar"], margin_mode="headline")
+    sql_df = con.execute("""
+        SELECT hour_band, city, orders, aov, delivery_fee_per_order, net_revenue_per_order,
+               rider_cost_per_order, packaging_cost_per_order, store_cost_per_order,
+               cm_headline_per_order, cm_headline
+        FROM ue_by_hour_band_city
+        ORDER BY hour_band_order, city
+    """).df()
+    assert len(py_df) == len(sql_df)
+    for i in range(len(sql_df)):
+        assert py_df.iloc[i]["hour_band"] == sql_df.iloc[i]["hour_band"]
+        assert py_df.iloc[i]["city"] == sql_df.iloc[i]["city"]
+        assert int(py_df.iloc[i]["orders"]) == int(sql_df.iloc[i]["orders"])
+        assert abs(float(py_df.iloc[i]["net_revenue_per_order"]) - float(sql_df.iloc[i]["net_revenue_per_order"])) <= 0.01
+        assert abs(float(py_df.iloc[i]["cm_per_order"]) - float(sql_df.iloc[i]["cm_headline_per_order"])) <= 0.01
+        assert abs(float(py_df.iloc[i]["total_cm"]) - float(sql_df.iloc[i]["cm_headline"])) <= 0.05
+    # All 4 night cities are currently negative
+    assert (py_df.loc[py_df["hour_band"] == "00:00-04:00 (Night)", "margin_positive"] == "No").all()
+
+
+def test_m6_m7_markdown_files_exist_and_m4_parquets_exported():
+    assert (ROOT / "reports" / "cfo_memo.md").exists()
+    assert (ROOT / "reports" / "ai_log.md").exists()
+    assert (DASH_DATA_DIR / "exp_balance_tests.parquet").exists()
+    assert (DASH_DATA_DIR / "exp_compliance.parquet").exists()
+

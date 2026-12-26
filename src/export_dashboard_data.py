@@ -54,6 +54,8 @@ def export_dashboard_data() -> None:
         exports = {
             "store_night_calendar.parquet": "SELECT store_id, city, night_date_ist, week_num, night_orders, store_night_cost_inr, is_zero_order_store_night FROM store_night_calendar",
             "exp_treatment_effects.parquet": "SELECT * FROM exp_treatment_effects",
+            "exp_balance_tests.parquet": "SELECT * FROM exp_balance_tests",
+            "exp_compliance.parquet": "SELECT * FROM exp_compliance",
             "exp_weekly_effects.parquet": "SELECT * FROM exp_weekly_effects",
             "exp_robustness_checks.parquet": "SELECT * FROM exp_robustness_checks",
             "exp_city_effects.parquet": "SELECT * FROM exp_city_effects",

@@ -9,6 +9,7 @@ Run locally:
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 import pandas as pd
@@ -17,6 +18,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 DASH_DIR = Path(__file__).resolve().parent
+REPO_ROOT = DASH_DIR.parent
+REPORTS_DIR = REPO_ROOT / "reports"
 if str(DASH_DIR) not in sys.path:
     sys.path.insert(0, str(DASH_DIR))
 
@@ -27,11 +30,22 @@ from metrics import (
     ALL_HOUR_BANDS,
     ALL_WEEKS,
     compute_grouped_metrics,
+    compute_hour_band_city_ue,
     compute_kpis,
     compute_store_consolidation_scenario,
     filter_orders,
     load_dashboard_bundle,
 )
+
+
+def sanitize_markdown_for_app(md_text: str) -> str:
+    """Keep https:// links clickable; convert local/file/relative links to plain text."""
+    def _repl(m: re.Match) -> str:
+        label, target = m.group(1), m.group(2).strip()
+        if target.startswith(("http://", "https://")):
+            return m.group(0)
+        return label
+    return re.sub(r"\[([^\]]+)\]\(([^)]+)\)", _repl, md_text)
 
 st.set_page_config(
     page_title="Zippto Night Owl — Analytics Dashboard",
@@ -176,16 +190,34 @@ st.caption(
 # ---------------------------------------------------------------------------
 # Tabs
 # ---------------------------------------------------------------------------
-tab_overview, tab_drill, tab_exp, tab_whatif, tab_dq, tab_ask = st.tabs([
-    "Overview & Trends",
-    "Drill-Down (City → Store → Hour)",
-    "Experiment & Counterfactual (M4)",
+tab_memo, tab_overview, tab_drill, tab_exp, tab_whatif, tab_dq, tab_ai, tab_ask = st.tabs([
+    "CFO Memo (M6)",
+    "Overview & M2 (M5)",
+    "Drill-Down (M5)",
+    "Experiment (M4)",
     "What Would Have to Be True?",
-    "Data Quality & 12 Qs (M1/M3)",
+    "Data Quality (M1) & 12 Qs (M3)",
+    "AI Judgment (M7)",
     "Guided Question Tool",
 ])
 
-# === TAB 1: Overview & Trends ===
+# === TAB 1: CFO Memo (M6 — single source of truth from reports/cfo_memo.md) ===
+with tab_memo:
+    memo_path = REPORTS_DIR / "cfo_memo.md"
+    if memo_path.exists():
+        st.markdown(sanitize_markdown_for_app(memo_path.read_text(encoding="utf-8")))
+    else:
+        st.error("reports/cfo_memo.md not found.")
+    pdf_path = REPORTS_DIR / "zippto_report.pdf"
+    if pdf_path.exists():
+        st.download_button(
+            "Download Full Report PDF (M1–M7 + Bonus)",
+            data=pdf_path.read_bytes(),
+            file_name="zippto_report.pdf",
+            mime="application/pdf",
+        )
+
+# === TAB 2: Overview & M2 Unit Economics ===
 with tab_overview:
     if len(filtered) == 0:
         st.warning("Select non-empty filters to view trend charts.")
@@ -254,7 +286,31 @@ with tab_overview:
         fig_wf.update_layout(title="Per-Order Contribution Margin Waterfall (₹)", height=400, showlegend=False)
         st.plotly_chart(fig_wf, width="stretch")
 
-# === TAB 2: Drill-Down (City -> Store -> Hour) ===
+    # Always-visible M2 Unit Economics table (post-launch W9-W16, Hour Band x City)
+    st.divider()
+    st.subheader("M2 — Unit Economics: Hour Band × City (Post-Launch W9–W16)")
+    m2_tbl = compute_hour_band_city_ue(orders_df, cal_df, margin_mode=margin_mode)
+    m2_night = m2_tbl[m2_tbl["hour_band"] == "00:00-04:00 (Night)"]
+    n_pos = int((m2_night["cm_per_order"] > 0).sum())
+    n_ord_tot = int(m2_night["orders"].sum())
+    n_cm_tot = float(m2_night["total_cm"].sum())
+    n_cm_po = n_cm_tot / n_ord_tot if n_ord_tot > 0 else 0.0
+    if n_cm_po <= 0:
+        st.error(
+            f"**Is night delivery margin-positive? No.** Under `{MARGIN_LABELS[margin_mode].split(' (')[0]}`, "
+            f"night orders lose **{fmt_inr(n_cm_po, decimals=2)}/order** ({fmt_inr(n_cm_tot, decimals=0)} total) — "
+            f"**{n_pos} of 4 cities** are margin-positive at the current blended fee. "
+            f"*(Under the ₹25 no-waiver model, only **Bengaluru** turns positive at +₹7.90/order — see the Experiment (M4) tab.)*"
+        )
+    else:
+        st.success(f"**Is night delivery margin-positive? Yes.** Overall night CM = **{fmt_inr(n_cm_po, decimals=2)}/order**.")
+    st.caption(
+        "Full post-launch W9–W16 bridge per order: `GMV − discount → 22% goods margin + delivery fee = net revenue − rider cost − ₹7 packaging − ₹2,300/store-night store cost = CM/order`. "
+        "Shown across all cities & both experiment groups (ignores sidebar city/week/group filters so fixed store cost stays exact); respects the Margin Definition toggle."
+    )
+    st.dataframe(m2_tbl, width="stretch", hide_index=True)
+
+# === TAB 3: Drill-Down (City -> Store -> Hour) ===
 with tab_drill:
     st.subheader("Interactive Drill-Down: City → Store → Hour")
     if len(filtered) == 0:
@@ -322,16 +378,24 @@ with tab_exp:
 
     col_e1, col_e2 = st.columns(2)
     wk_exp = data["exp_weekly"]
+    # Compute 95% CI on % lift relative to control mean for clear visual uncertainty
+    ci_lo_pct = (wk_exp["ci95_low"] / wk_exp["night_opu_ctrl"] * 100.0)
+    ci_hi_pct = (wk_exp["ci95_high"] / wk_exp["night_opu_ctrl"] * 100.0)
     fig_nov = go.Figure()
     fig_nov.add_trace(go.Scatter(
         x=wk_exp["week_num"], y=wk_exp["night_lift_pct"],
+        error_y=dict(
+            type="data", symmetric=False,
+            array=ci_hi_pct - wk_exp["night_lift_pct"],
+            arrayminus=wk_exp["night_lift_pct"] - ci_lo_pct,
+        ),
         mode="lines+markers+text", text=[f"{v:+.1f}%" for v in wk_exp["night_lift_pct"]],
-        textposition="top center", name="Night Orders/User Lift %",
+        textposition="top center", name="Night Orders/User Lift % (95% CI)",
         line=dict(color="#1f4e78", width=3),
     ))
     fig_nov.add_hline(y=0, line_dash="dash", line_color="red")
     fig_nov.update_layout(
-        title="Weekly Fee-Waiver Lift (W9–W16): Faded from +32% (W9–10) to +3.7% (W15–16, NS)",
+        title="Weekly Novelty-Effect Check (W9–W16): Lift Faded +31.9% → +3.7% (NS)",
         xaxis_title="Week", yaxis_title="% Lift (Free Delivery vs Control)", xaxis=dict(dtick=1),
     )
     col_e1.plotly_chart(fig_nov, width="stretch")
@@ -353,8 +417,34 @@ with tab_exp:
     fig_cf.add_hline(y=0, line_dash="dash", line_color="red")
     col_e2.plotly_chart(fig_cf, width="stretch")
 
-    st.subheader("ITT Treatment Effects (All 42,000 Assigned Users)")
-    st.dataframe(data["exp_effects"], width="stretch", hide_index=True)
+    # Explicit 4 core M4 KPIs with 95% CIs & p-values
+    st.subheader("M4 Core Effects: Conversion, Frequency, AOV & Margin (95% CIs & p-values)")
+    eff_df = data["exp_effects"]
+    def _pick(col_name: str, cond_only: bool = False):
+        if cond_only:
+            return eff_df[(eff_df["column"] == col_name) & (eff_df["metric"].str.endswith("*"))].iloc[0]
+        return eff_df[(eff_df["column"] == col_name) & (~eff_df["metric"].str.endswith("*"))].iloc[0]
+    r_conv = _pick("post_night_converted")
+    r_freq = eff_df[eff_df["metric"].str.startswith("Night frequency")].iloc[0]
+    r_aov = eff_df[eff_df["metric"].str.startswith("Night AOV")].iloc[0]
+    r_tcm = _pick("post_total_var_cm_headline")
+    e1, e2, e3, e4 = st.columns(4)
+    e1.metric("Night Conversion (ITT)", f"{r_conv['abs_diff']*100:+.2f} pp", delta=f"95% CI [{r_conv['ci95_low']*100:+.2f}, {r_conv['ci95_high']*100:+.2f}] pp | p={r_conv['p_value']:.3f}")
+    e2.metric("Night Frequency (buyers*)", f"{r_freq['abs_diff']:+.3f} ord", delta=f"95% CI [{r_freq['ci95_low']:+.3f}, {r_freq['ci95_high']:+.3f}] | p={r_freq['p_value']:.2e}")
+    e3.metric("Night AOV (orders*)", f"₹{r_aov['abs_diff']:+.2f}", delta=f"95% CI [₹{r_aov['ci95_low']:+.2f}, ₹{r_aov['ci95_high']:+.2f}] | p={r_aov['p_value']:.3f}")
+    e4.metric("TOTAL Margin / User (ITT)", f"₹{r_tcm['abs_diff']:+.2f}", delta=f"95% CI [₹{r_tcm['ci95_low']:+.2f}, ₹{r_tcm['ci95_high']:+.2f}] | p={r_tcm['p_value']:.4f}")
+    st.caption("`*` Frequency and AOV are conditional on buying/ordering (diagnostic, not causal ITT). Total Margin / User uses all 42,000 assigned users.")
+
+    st.subheader("ITT Treatment Effects — Full Table (All 42,000 Assigned Users)")
+    st.dataframe(eff_df, width="stretch", hide_index=True)
+
+    if "exp_balance" in data:
+        st.subheader("Randomisation Check: Pre-Launch Balance Tests (Weeks 1–8)")
+        st.dataframe(data["exp_balance"], width="stretch", hide_index=True)
+
+    if "exp_compliance" in data:
+        st.subheader("Fee-Waiver Compliance Check (100% Applied)")
+        st.dataframe(data["exp_compliance"], width="stretch", hide_index=True)
 
     st.subheader("Robustness Check: Covariate-Adjusted OLS (HC3 Robust SEs)")
     st.dataframe(data["exp_robustness"], width="stretch", hide_index=True)
@@ -461,7 +551,15 @@ with tab_dq:
     st.subheader("M3 — The 12 Business Questions & Exact SQL")
     st.dataframe(data["questions"], width="stretch", hide_index=True)
 
-# === TAB 6: Guided Question Tool (Exact Match Only — Zero API Key) ===
+# === TAB 7: AI Judgment Log (M7 — single source of truth from reports/ai_log.md) ===
+with tab_ai:
+    ai_path = REPORTS_DIR / "ai_log.md"
+    if ai_path.exists():
+        st.markdown(sanitize_markdown_for_app(ai_path.read_text(encoding="utf-8")))
+    else:
+        st.error("reports/ai_log.md not found.")
+
+# === TAB 8: Guided Question Tool (Exact Match Only — Zero API Key) ===
 with tab_ask:
     st.subheader("Guided Question Tool (Verified Questions Only — No AI Guessing)")
     st.caption(

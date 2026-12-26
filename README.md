@@ -65,7 +65,7 @@ zippto_night_owl/
 │   ├── metrics.py            # Pure-Python KPI, filter, store-cost, drill-down, & What-If engine
 │   └── data/                 # Compact ZSTD Parquet bundle (no raw CSVs)
 ├── reports/                  # M1–M4, M6, M7, Bonus markdown reports & zippto_report.pdf
-├── tests/                    # 72 pytest checks (core M1–M5, bonus, Guided Question Tool + 100 stress Qs, What-If)
+├── tests/                    # 74 pytest checks (core M1–M5, bonus, Guided Question Tool + 100 stress Qs, What-If)
 ├── .streamlit/config.toml    # Theme config
 ├── requirements.txt          # Streamlit Community Cloud dependencies
 └── README.md
