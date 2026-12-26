@@ -1,0 +1,249 @@
+"""Pure-Python metric engine for the Zippto Night Owl Streamlit dashboard.
+
+Kept free of Streamlit calls so tests/test_phase4_dashboard.py can test exact
+numerical agreement with DuckDB SQL across arbitrary filter combinations,
+including pre-launch weeks and empty selections.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+MARGIN_COL_MAP = {
+    "headline": "cm_pre_store_headline",
+    "sens_22": "cm_pre_store_sens_22",
+    "sens_100": "cm_pre_store_sens_100",
+}
+
+ALL_CITIES = ("Bengaluru", "Gurugram", "Hyderabad", "Mumbai")
+ALL_HOUR_BANDS = ("00:00-04:00 (Night)", "06:00-22:00 (Daytime)", "22:00-24:00 (Late PM)")
+ALL_WEEKS = tuple(range(1, 17))
+ALL_EXP_GROUPS = ("control", "free_delivery")
+ALL_NIGHT_HOURS = (0, 1, 2, 3)
+
+
+def load_dashboard_bundle(data_dir: Path = DATA_DIR) -> dict[str, pd.DataFrame]:
+    return {
+        "orders": pd.read_parquet(data_dir / "fact_orders_compact.parquet"),
+        "store_night_calendar": pd.read_parquet(data_dir / "store_night_calendar.parquet"),
+        "exp_effects": pd.read_parquet(data_dir / "exp_treatment_effects.parquet"),
+        "exp_weekly": pd.read_parquet(data_dir / "exp_weekly_effects.parquet"),
+        "exp_robustness": pd.read_parquet(data_dir / "exp_robustness_checks.parquet"),
+        "exp_city": pd.read_parquet(data_dir / "exp_city_effects.parquet"),
+        "exp_diagnostics": pd.read_parquet(data_dir / "exp_diagnostics.parquet"),
+        "counterfactual": pd.read_parquet(data_dir / "counterfactual_no_waiver.parquet"),
+        "dq_waterfall": pd.read_parquet(data_dir / "dq_audit_waterfall.parquet"),
+        "dq_issues": pd.read_parquet(data_dir / "dq_issues_summary.parquet"),
+        "questions": pd.read_parquet(data_dir / "questions_answers.parquet"),
+    }
+
+
+def filter_orders(
+    orders: pd.DataFrame,
+    cities: list[str],
+    hour_bands: list[str],
+    weeks: list[int],
+    exp_groups: list[str],
+    store_ids: list[str] | None = None,
+    hours: list[int] | None = None,
+) -> pd.DataFrame:
+    if not cities or not hour_bands or not weeks or not exp_groups:
+        return orders.iloc[0:0].copy()
+    mask = (
+        orders["city"].isin(cities)
+        & orders["hour_band"].isin(hour_bands)
+        & orders["week_num"].isin(weeks)
+        & orders["experiment_group"].isin(exp_groups)
+    )
+    if store_ids is not None:
+        if not store_ids:
+            return orders.iloc[0:0].copy()
+        mask &= orders["store_id"].isin(store_ids)
+    if hours is not None:
+        if not hours:
+            return orders.iloc[0:0].copy()
+        mask &= orders["hour_ist"].isin(hours)
+    return orders.loc[mask].copy()
+
+
+def resolve_night_store_cost(
+    filtered: pd.DataFrame,
+    calendar: pd.DataFrame,
+    cities: list[str],
+    hour_bands: list[str],
+    weeks: list[int],
+    exp_groups: list[str],
+    store_ids: list[str] | None = None,
+    hours: list[int] | None = None,
+) -> tuple[float, str, str]:
+    """Compute night store cost consistently with active filters.
+
+    Rules:
+    - No night band selected OR only pre-launch weeks (W1-W8) OR empty filter -> 0.0
+    - Full night band (all hours 0-3) AND both experiment groups selected ->
+      EXACT calendar fixed cost from store_night_calendar (includes zero-order store-nights).
+    - Single experiment group OR subset of night hours ->
+      PRO-RATA allocated share (INR 2,300 / total store-night orders) carried by matching
+      night orders, with an explicit warning label.
+    """
+    night_band_selected = "00:00-04:00 (Night)" in hour_bands
+    post_weeks = [w for w in weeks if w >= 9]
+    if not cities or not night_band_selected or not post_weeks or not exp_groups:
+        return 0.0, "none", "No night store cost applies (pre-launch weeks, day-only band, or empty selection)."
+
+    full_groups = set(exp_groups) == set(ALL_EXP_GROUPS)
+    full_night_hours = hours is None or set(ALL_NIGHT_HOURS).issubset(set(hours))
+
+    if full_groups and full_night_hours:
+        cmask = calendar["city"].isin(cities) & calendar["week_num"].isin(post_weeks)
+        if store_ids is not None:
+            cmask &= calendar["store_id"].isin(store_ids)
+        cost = float(calendar.loc[cmask, "store_night_cost_inr"].sum())
+        return (
+            cost,
+            "calendar_fixed",
+            f"Exact fixed cost from store-night calendar (₹2,300 × {int(cmask.sum()):,} night-enabled store-nights, incl. zero-order nights).",
+        )
+
+    # Partial night hours or single experiment group -> pro-rata allocated cost
+    cost = float(filtered.loc[filtered["day_night_band"] == "night", "night_store_cost_alloc"].sum())
+    reason_parts = []
+    if not full_groups:
+        reason_parts.append(f"single experiment group ({', '.join(exp_groups)})")
+    if not full_night_hours:
+        selected_nh = sorted(h for h in (hours or []) if h in ALL_NIGHT_HOURS)
+        reason_parts.append(f"subset of night hours ({selected_nh})")
+    reason = " and ".join(reason_parts)
+    return (
+        cost,
+        "pro_rata_allocated",
+        f"Pro-rata allocated cost (₹2,300 / store-night orders) because {reason} is selected. "
+        "This is an accounting allocation — NOT the causal cost saved if that group or hour were removed.",
+    )
+
+
+def compute_kpis(
+    orders: pd.DataFrame,
+    calendar: pd.DataFrame,
+    cities: list[str],
+    hour_bands: list[str],
+    weeks: list[int],
+    exp_groups: list[str],
+    margin_mode: str = "headline",
+    store_ids: list[str] | None = None,
+    hours: list[int] | None = None,
+) -> dict:
+    filtered = filter_orders(orders, cities, hour_bands, weeks, exp_groups, store_ids=store_ids, hours=hours)
+    store_cost, cost_mode, cost_note = resolve_night_store_cost(
+        filtered, calendar, cities, hour_bands, weeks, exp_groups, store_ids=store_ids, hours=hours
+    )
+
+    n_orders = int(len(filtered))
+    if n_orders == 0:
+        return {
+            "orders": 0,
+            "gmv": 0.0,
+            "net_gmv": 0.0,
+            "refund_gmv": 0.0,
+            "aov": None,
+            "var_cm": 0.0,
+            "night_store_cost": round(store_cost, 2),
+            "store_cost_mode": cost_mode,
+            "store_cost_note": cost_note,
+            "total_cm": round(-store_cost, 2),
+            "margin_per_order": None,
+            "unique_customers": 0,
+            "repeat_customers": 0,
+            "repeat_rate_pct": None,
+            "on_time_pct": None,
+            "refund_rate_gmv_pct": None,
+        }
+
+    margin_col = MARGIN_COL_MAP[margin_mode]
+    gmv = float(filtered["gmv"].sum())
+    refund_gmv = float(filtered["refund_gmv"].sum())
+    var_cm = float(filtered[margin_col].sum())
+    total_cm = var_cm - store_cost
+
+    cust_counts = filtered.groupby("customer_key", sort=False).size()
+    uniq_cust = int(len(cust_counts))
+    rep_cust = int((cust_counts >= 2).sum())
+
+    return {
+        "orders": n_orders,
+        "gmv": round(gmv, 2),
+        "net_gmv": round(gmv + refund_gmv, 2),
+        "refund_gmv": round(refund_gmv, 2),
+        "aov": round(gmv / n_orders, 2),
+        "var_cm": round(var_cm, 2),
+        "night_store_cost": round(store_cost, 2),
+        "store_cost_mode": cost_mode,
+        "store_cost_note": cost_note,
+        "total_cm": round(total_cm, 2),
+        "margin_per_order": round(total_cm / n_orders, 2),
+        "unique_customers": uniq_cust,
+        "repeat_customers": rep_cust,
+        "repeat_rate_pct": round(100.0 * rep_cust / uniq_cust, 2) if uniq_cust > 0 else None,
+        "on_time_pct": round(100.0 * float(filtered["is_on_time"].mean()), 2),
+        "refund_rate_gmv_pct": round(100.0 * (-refund_gmv) / gmv, 2) if gmv > 0 else None,
+    }
+
+
+def compute_grouped_metrics(
+    filtered: pd.DataFrame,
+    calendar: pd.DataFrame,
+    group_col: str,
+    cities: list[str],
+    hour_bands: list[str],
+    weeks: list[int],
+    exp_groups: list[str],
+    margin_mode: str = "headline",
+    hours: list[int] | None = None,
+) -> pd.DataFrame:
+    """Drill-down aggregator for city, store_id, or hour_ist."""
+    if len(filtered) == 0:
+        return pd.DataFrame(columns=[
+            group_col, "orders", "gmv", "aov", "var_cm", "night_store_cost",
+            "total_cm", "margin_per_order", "repeat_rate_pct", "on_time_pct", "refund_rate_gmv_pct"
+        ])
+    margin_col = MARGIN_COL_MAP[margin_mode]
+    full_groups = set(exp_groups) == set(ALL_EXP_GROUPS)
+    full_night_hours = hours is None or set(ALL_NIGHT_HOURS).issubset(set(hours))
+    night_selected = "00:00-04:00 (Night)" in hour_bands
+    post_weeks = [w for w in weeks if w >= 9]
+
+    rows = []
+    for key, g in filtered.groupby(group_col, sort=True):
+        n = len(g)
+        gmv = float(g["gmv"].sum())
+        ref = float(g["refund_gmv"].sum())
+        var_cm = float(g[margin_col].sum())
+        # Fixed calendar store cost for city & store_id when full night scope; pro-rata for hour_ist or partial scope
+        if group_col == "city" and full_groups and full_night_hours and night_selected and post_weeks:
+            cmask = calendar["city"].eq(key) & calendar["week_num"].isin(post_weeks)
+            sc = float(calendar.loc[cmask, "store_night_cost_inr"].sum())
+        elif group_col == "store_id" and full_groups and full_night_hours and night_selected and post_weeks:
+            cmask = calendar["store_id"].eq(key) & calendar["week_num"].isin(post_weeks)
+            sc = float(calendar.loc[cmask, "store_night_cost_inr"].sum())
+        else:
+            sc = float(g.loc[g["day_night_band"] == "night", "night_store_cost_alloc"].sum())
+        tot_cm = var_cm - sc
+        cc = g.groupby("customer_key", sort=False).size()
+        rep_pct = round(100.0 * float((cc >= 2).sum()) / len(cc), 2) if len(cc) > 0 else 0.0
+        rows.append({
+            group_col: key,
+            "orders": int(n),
+            "gmv": round(gmv, 2),
+            "aov": round(gmv / n, 2),
+            "var_cm": round(var_cm, 2),
+            "night_store_cost": round(sc, 2),
+            "total_cm": round(tot_cm, 2),
+            "margin_per_order": round(tot_cm / n, 2),
+            "repeat_rate_pct": rep_pct,
+            "on_time_pct": round(100.0 * float(g["is_on_time"].mean()), 2),
+            "refund_rate_gmv_pct": round(100.0 * (-ref) / gmv, 2) if gmv > 0 else 0.0,
+        })
+    return pd.DataFrame(rows)

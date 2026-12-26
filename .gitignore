@@ -1,0 +1,27 @@
+# Raw source data & processed outputs (rebuild per README; never commit)
+data/raw/
+data/processed/
+*.duckdb
+*.duckdb.wal
+
+# Python / virtualenv / caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Keep these explicitly committed
+!reports/
+!reports/**
+!dashboard/data/
+!dashboard/data/*.parquet
